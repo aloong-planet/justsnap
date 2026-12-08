@@ -7,6 +7,12 @@ public enum LoginItemState: Equatable, Sendable {
     case unavailable
 }
 
+extension LoginItemState {
+    /// The Launch at Login switch reads on unless the system reports the app not
+    /// registered; an item waiting for approval in System Settings counts as registered.
+    public var showsLaunchAtLoginOn: Bool { self != .disabled }
+}
+
 public protocol LoginItemServicing: Sendable {
     func status() async -> LoginItemState
     func register() async throws

@@ -35,6 +35,26 @@ struct LoginItemCoordinatorTests {
         #expect(await service.unregisterCalls == 1)
     }
 
+    @Test("Turning the setting on registers the app")
+    func turningOnRegisters() async throws {
+        let service = LoginItemServiceProbe(statuses: [.disabled, .enabled])
+        let preference = LoginItemPreferenceProbe(value: false)
+        let coordinator = LoginItemCoordinator(service: service, preference: preference)
+
+        #expect(try await coordinator.setEnabled(true) == .enabled)
+        #expect(await service.registerCalls == 1)
+        #expect(await preference.value == true)
+    }
+
+    @Test("Launch at Login reads off only while the app is not registered", arguments: [
+        (LoginItemState.disabled, false),
+        (.enabled, true),
+        (.requiresApproval, true),
+    ])
+    func switchReadsRegistration(state: LoginItemState, on: Bool) {
+        #expect(state.showsLaunchAtLoginOn == on)
+    }
+
     @Test("A login item failure at launch leaves startup running with the system's state", arguments: [
         (true, LoginItemState.disabled),
         (false, LoginItemState.enabled),

@@ -289,7 +289,7 @@ final class JustSnapApplicationModel: ObservableObject {
         }
         settings = GeneralSettingsSnapshot(
             language: language,
-            loginItemEnabled: loginState != .disabled,
+            loginItemEnabled: loginState.showsLaunchAtLoginOn,
             loginItemState: loginState,
             automaticallyChecksForUpdates: defaults.object(
                 forKey: "automaticallyChecksForUpdates"

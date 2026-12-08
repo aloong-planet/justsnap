@@ -82,6 +82,23 @@ extension ProviderApplicationTests {
     }
 
     @Test
+    func launchAtLoginSwitchFollowsTheSystemRegistration() async throws {
+        try await withFixture { fixture in
+            try #require(UserDefaults(suiteName: fixture.suite)).set(false, forKey: "loginItemEnabled")
+            fixture.login = FixtureLogin(status: .disabled)
+            try await fixture.withModel { model in
+                #expect(!model.settings.loginItemEnabled)
+                model.managementCallbacks().onLoginItemChange(true)
+                try await eventually { model.settings.loginItemEnabled }
+                #expect(await fixture.login.status() == .enabled)
+                model.managementCallbacks().onLoginItemChange(false)
+                try await eventually { !model.settings.loginItemEnabled }
+                #expect(await fixture.login.status() == .disabled)
+            }
+        }
+    }
+
+    @Test
     func permissionAndRetentionUseOnlyTheIsolatedPreferences() async throws {
         try await withFixture { fixture in
             let defaults = try #require(UserDefaults(suiteName: fixture.suite))
