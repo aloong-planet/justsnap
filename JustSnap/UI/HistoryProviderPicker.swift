@@ -36,7 +36,7 @@ struct HistoryProviderPicker: NSViewRepresentable {
         picker.selectItem(at: selection.flatMap { providerIDs.firstIndex(of: $0) }.map { $0 + 1 } ?? 0)
     }
 
-    // Hug the selected title like the system popup; the caller's frame keeps the toolbar slot.
+    // NSPopUpButton's own width fits its widest item whichever is selected; the caller's frame keeps the toolbar slot.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSPopUpButton, context: Context) -> CGSize? {
         let fitting = nsView.intrinsicContentSize
         return CGSize(width: min(fitting.width, proposal.width ?? fitting.width), height: fitting.height)
