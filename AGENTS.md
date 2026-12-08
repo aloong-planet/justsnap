@@ -33,7 +33,7 @@ Project facts that apply across skills are in `capabilities.toml` at the reposit
 - 原生窗口测试的几何前提不得依赖本机屏幕尺寸，CI 的显示器是 1024×768（docs/postmortems/result-box-test-reads.md）。
 - 运行原生窗口测试时不要操作这台电脑或锁屏（docs/postmortems/result-box-test-reads.md）。
 - `swift test` 运行的测试不得打开真实菜单，弹出按钮的菜单也算；要打开真实菜单的，只能放进限时退出的独立进程（docs/postmortems/native-test-menu-keyboard-focus.md）。
-- 本机运行会打开窗口的测试命令必须带硬超时，到时结束测试进程（docs/postmortems/native-test-menu-keyboard-focus.md）。
+- 本机运行会打开窗口、或判定不出会不会打开窗口的测试命令，必须带硬超时，到时结束测试进程（docs/postmortems/native-test-menu-keyboard-focus.md）。
 
 ### 本地安装偏好
 
