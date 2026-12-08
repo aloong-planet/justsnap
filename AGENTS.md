@@ -23,7 +23,7 @@ Project facts that apply across skills are in `capabilities.toml` at the reposit
 - 产品 UI 文案必须来自本地化字典，不以仓库工作语言代替产品语言。
 - 项目设计、需求和 ADR 文档可使用中文。
 
-### 回归验证
+### 测试与回归验证
 
 - 发布前必须运行 `bash Scripts/test-local-regression.sh --desktop`。
 - 本地只跑本次改动涉及的测试用例；全量在发布前的 `--desktop` 回归里跑；不依赖 GitHub CI 的结果。
@@ -32,7 +32,8 @@ Project facts that apply across skills are in `capabilities.toml` at the reposit
 - `@MainActor` 测试挂起后读键盘窗口时，会取得键盘窗口的测试必须与它在同一个串行 suite 下（docs/postmortems/result-box-test-reads.md）。
 - 原生窗口测试的几何前提不得依赖本机屏幕尺寸，CI 的显示器是 1024×768（docs/postmortems/result-box-test-reads.md）。
 - 运行原生窗口测试时不要操作这台电脑或锁屏（docs/postmortems/result-box-test-reads.md）。
-- 原生窗口测试不得在测试进程里打开真实菜单，弹出按钮的菜单也算（docs/postmortems/native-test-menu-keyboard-focus.md）。
+- `swift test` 运行的测试不得打开真实菜单，弹出按钮的菜单也算；要打开真实菜单的，只能放进限时退出的独立进程（docs/postmortems/native-test-menu-keyboard-focus.md）。
+- 本机运行会打开窗口的测试命令必须带硬超时，到时结束测试进程（docs/postmortems/native-test-menu-keyboard-focus.md）。
 
 ### 本地安装偏好
 

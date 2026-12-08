@@ -23,8 +23,9 @@
 
 ## 为什么此前没发现
 
-- 项目里没有约定或门禁限制测试打开真实菜单。按调用名检索已提交的用例（`popUp(`、`performClick`、`cancelTracking`、`performActionForItem`、`rightMouseDown` 等），选菜单项的都经 `menu.performActionForItem`，不打开菜单；右键菜单经 `menu(for:)` 取得后只读取。合成鼠标点击的落点没有逐个核对，不能排除其中有点开菜单的。
-- 探测用例没有提交，也没有经过审查。运行时没有加硬超时，测试进程不会被自动结束。
+- 项目里没有约定或门禁限制测试打开真实菜单。按调用名在全仓检索（`popUp(`、`popUpContextMenu`、`cancelTracking`、`performActionForItem`、`rightMouseDown` 等）：`swift test` 运行的用例选菜单项都经 `menu.performActionForItem`，不打开菜单；右键菜单经 `menu(for:)` 取得后只读取。合成鼠标点击的落点没有逐个核对，不能排除其中有点开菜单的。
+- 已提交的代码里，只有 `Sources/JustSnapUIHarness/ProviderEditingSmoke.swift` 打开真实菜单再从代码结束它：它打开右键菜单，0.1 秒后调用 `cancelTracking()`。它在独立进程里运行，由 `Scripts/verify-native-provider-editor.py` 限时（默认 20 秒，最长 60 秒，超时结束进程），发布门禁不运行它。它在 macOS 27 上会不会同样占住键盘，没有验证；最坏情况下会占到超时为止。
+- 探测用例没有提交，也没有经过审查。运行时没有加硬超时，测试进程不会被自动结束；发布门禁的 `swift test` 各阶段同样没有超时。
 
 ## 恢复办法
 
@@ -33,4 +34,4 @@
 ## 新增防线与证据边界
 
 - 历史页的 Provider 筛选改用 AppKit `NSPopUpButton`，与模型选择器的做法相同。测试照旧经 `performActionForItem` 选项，不打开菜单。
-- 项目 `AGENTS.md` 写明：原生 UI 测试不得在测试进程里打开真实菜单。这条靠写测试的人遵守，没有门禁。
+- 项目 `AGENTS.md` 的「测试与回归验证」写明了打开菜单与硬超时两条约束。依据是上面的日志：xctest 一退出 key thief 就清零（00:13:20.720，`process death - 0x0-0xa82a82 (xctest)`），所以测试进程能被按时结束，占住键盘的时间就不会超过这个时限。这两条靠写测试和运行测试的人遵守，没有门禁。
