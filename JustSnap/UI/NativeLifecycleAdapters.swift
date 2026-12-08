@@ -11,20 +11,7 @@ public final class SMAppServiceLoginItemAdapter: LoginItemServicing, @unchecked 
     }
 
     public func status() async -> LoginItemState {
-        await MainActor.run {
-            switch service.status {
-            case .enabled:
-                .enabled
-            case .notRegistered:
-                .disabled
-            case .requiresApproval:
-                .requiresApproval
-            case .notFound:
-                .unavailable
-            @unknown default:
-                .unavailable
-            }
-        }
+        await MainActor.run { LoginItemState(service.status) }
     }
 
     public func register() async throws {
@@ -41,6 +28,24 @@ public final class SMAppServiceLoginItemAdapter: LoginItemServicing, @unchecked 
                 string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension"
             ) else { return }
             NSWorkspace.shared.open(url)
+        }
+    }
+}
+
+extension LoginItemState {
+    init(_ status: SMAppService.Status) {
+        switch status {
+        case .enabled:
+            self = .enabled
+        // The system answers .notFound for a main app it holds no record of,
+        // which is every install that has not registered yet; register()
+        // succeeds from it just as from .notRegistered.
+        case .notRegistered, .notFound:
+            self = .disabled
+        case .requiresApproval:
+            self = .requiresApproval
+        @unknown default:
+            self = .unavailable
         }
     }
 }
