@@ -404,13 +404,9 @@ public struct ManagementCenterView: View {
                 .background(JustSnapTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 8))
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(JustSnapStrings.operationSelector)
-                Picker(JustSnapStrings.historyProviderSettings, selection: $historyProviderID) {
-                    Text(JustSnapStrings.historyAllProviders).tag(String?.none)
-                    ForEach(historyProviderOptions, id: \.self) { providerID in
-                        Text(historyProviderName(providerID)).tag(Optional(providerID))
-                    }
-                }
-                .labelsHidden()
+                HistoryProviderPicker(providerIDs: historyProviderOptions,
+                                      providerName: historyProviderName,
+                                      selection: $historyProviderID)
                 .frame(width: 145)
                 HStack(spacing: 7) {
                     JustSnapIcon.search.image.foregroundStyle(JustSnapTheme.secondaryText)
