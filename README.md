@@ -10,7 +10,7 @@ Website: <https://justsnap.aloongplanet.com/>
 - **Extract Text**: the model returns the text in the selection as Markdown.
 - **Translate**: the model reads the screenshot and returns the original text with its translation, side by side.
 - **Paste**: translate text on the clipboard, or extract or translate an image on the clipboard (`⌥⇧V` by default).
-- **History**: every capture and paste is kept with its result, so you can view it, copy it or run it again. Records older than the retention period (30 days by default) are deleted, except pinned ones.
+- **History**: every capture you extract or translate, and every paste, is kept with its result, so you can view it, copy it or run it again. Records older than the retention period (30 days by default) are deleted, except pinned ones.
 - **Providers**: OpenAI, Gemini and DeepSeek, using your own API key.
 - **Interface languages**: Simplified Chinese and English.
 - Updates in the app (Sparkle) and launch at login.
@@ -57,7 +57,7 @@ swift test --filter <suite>                     # the suites your change touches
 bash Scripts/test-local-regression.sh --desktop # full local regression, run before a release
 ```
 
-Some tests open real windows. Do not use the Mac or lock the screen while they run. [AGENTS.md](AGENTS.md) lists the testing rules.
+Some tests open real windows. Run any test command that may open windows under a hard time limit that ends the test process, and do not use the Mac or lock the screen while it runs. [AGENTS.md](AGENTS.md) lists the testing rules.
 
 ## Documentation
 
