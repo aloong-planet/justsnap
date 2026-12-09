@@ -98,6 +98,7 @@ final class ApplicationFixture {
     let pasteboard = NSPasteboard.withUniqueName()
     private(set) lazy var clipboardReader = FixtureClipboardReader(pasteboard: pasteboard)
     var permissionGranted = false
+    var login = FixtureLogin()
     var updates: FixtureUpdates?
     private(set) var dependencyConstructions = 0
     private var shortcutLeases: [WeakShortcutLease] = []
@@ -220,7 +221,7 @@ final class ApplicationFixture {
                         return self.displayGeometries ?? CaptureDisplayMonitor.liveGeometries()
                     }
                 ),
-                loginService: FixtureLogin(),
+                loginService: login,
                 makeUpdateDriver: { handler in
                     let driver = FixtureUpdates(eventHandler: handler)
                     self.updates = driver
@@ -525,11 +526,15 @@ actor FixtureWindowListing: CaptureWindowListing {
     }
 }
 
-struct FixtureLogin: LoginItemServicing {
-    func status() async -> LoginItemState { .unavailable }
-    func register() async throws { throw FixtureError.unexpectedOperation }
-    func unregister() async throws { throw FixtureError.unexpectedOperation }
-    func openSystemSettings() async { Issue.record("Unexpected login settings request") }
+/// Stands in for the system's login item record: registering makes it enabled,
+/// unregistering disables it. The default `.unavailable` is never changed by startup.
+actor FixtureLogin: LoginItemServicing {
+    private var state: LoginItemState
+    init(status: LoginItemState = .unavailable) { state = status }
+    func status() -> LoginItemState { state }
+    func register() { state = .enabled }
+    func unregister() { state = .disabled }
+    func openSystemSettings() { Issue.record("Unexpected login settings request") }
 }
 
 actor FixtureUpdates: UpdateDriving {

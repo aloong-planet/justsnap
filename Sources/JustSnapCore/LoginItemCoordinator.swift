@@ -7,6 +7,12 @@ public enum LoginItemState: Equatable, Sendable {
     case unavailable
 }
 
+extension LoginItemState {
+    /// The Launch at Login switch reads on unless the system reports the app not
+    /// registered; an item waiting for approval in System Settings counts as registered.
+    public var showsLaunchAtLoginOn: Bool { self != .disabled }
+}
+
 public protocol LoginItemServicing: Sendable {
     func status() async -> LoginItemState
     func register() async throws
@@ -31,13 +37,20 @@ public actor LoginItemCoordinator {
         self.preference = preference
     }
 
-    public func configureAtPrimaryLaunch() async throws -> LoginItemState {
+    /// A failure to register or unregister does not stop startup: the stored
+    /// preference stays, the next launch tries again, and the returned state is
+    /// what the system reports after the failure.
+    public func configureAtPrimaryLaunch() async -> LoginItemState {
         let storedPreference = await preference.load()
         let shouldEnable = storedPreference ?? true
         if storedPreference == nil {
             await preference.save(true)
         }
-        return try await apply(shouldEnable)
+        do {
+            return try await apply(shouldEnable)
+        } catch {
+            return await service.status()
+        }
     }
 
     public func setEnabled(_ enabled: Bool) async throws -> LoginItemState {

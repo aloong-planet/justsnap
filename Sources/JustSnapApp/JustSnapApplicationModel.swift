@@ -275,7 +275,7 @@ final class JustSnapApplicationModel: ObservableObject {
         await loadCredential(initialRead)
         pendingModelID = providerSnapshot.selectedModelID
         try await refreshProviderReadiness()
-        let loginState = try await loginCoordinator.configureAtPrimaryLaunch()
+        let loginState = await loginCoordinator.configureAtPrimaryLaunch()
         let language = await languageStore.load()
         if let saved = defaults.string(forKey: "targetLanguageCode") {
             // A value outside the common languages gives way to the interface language's default; it is
@@ -289,7 +289,7 @@ final class JustSnapApplicationModel: ObservableObject {
         }
         settings = GeneralSettingsSnapshot(
             language: language,
-            loginItemEnabled: loginState != .disabled,
+            loginItemEnabled: loginState.showsLaunchAtLoginOn,
             loginItemState: loginState,
             automaticallyChecksForUpdates: defaults.object(
                 forKey: "automaticallyChecksForUpdates"
