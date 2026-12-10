@@ -80,6 +80,7 @@ public final class CaptureFlow {
     private var activeHandlers: Handlers?
     private var session: CaptureSelectionSession?
     private var geometries: [UInt32: CaptureDisplayGeometry] = [:]
+    /// The newest selection of the capture on screen; `nil` until the user selects on it.
     public private(set) var confirmedSelection: ConfirmedSelection?
     /// Selections are cropped one after another: the session takes no new selection while it crops, so a
     /// release during a crop waits for it, and only the newest selection's crop is kept.
@@ -154,6 +155,8 @@ public final class CaptureFlow {
             activeAttempt = attempt
             activeHandlers = handlers
             self.session = session
+            // The previous capture's selection went with it (v1-core::REQ-001/AC-07).
+            confirmedSelection = nil
             geometries = Dictionary(uniqueKeysWithValues: validDisplays
                 .filter { overlay.presentedDisplayIDs.contains($0.geometry.displayID) }
                 .map { ($0.geometry.displayID, $0.geometry) })
