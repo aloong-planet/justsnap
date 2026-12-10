@@ -1,3 +1,4 @@
+import JustSnapCaptureTestSupport
 import Testing
 
 // Programmatic native input and delegate routing, not physical keyboard,
@@ -8,6 +9,6 @@ import Testing
 // Capture uses synthetic pixels and real native selection/toolbar/result events.
 // Bilingual layout, physical shortcuts, the history retry's modal unsaved-result
 // dialog and every failure/cancellation permutation remain separate acceptance work.
-@Suite(.serialized)
+@Suite(.serialized, .keyboardExclusive)
 @MainActor
 struct ProviderApplicationTests {}

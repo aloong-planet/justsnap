@@ -62,7 +62,7 @@ Swift Testing 同时运行不同的 suite，`@MainActor` 测试挂起时，别�
 
 ### 新增防线与证据边界
 
-结果框的窗口 suite 与遮罩的 suite 都带 `.keyboardExclusive`，两者不再重叠（两者在不同的测试 target，不能嵌套，见 ADR-0021）；项目 `AGENTS.md` 写明这条约束；这条断言失败时会打印应用是否活跃和当前键盘窗口。其他会取得键盘窗口的 suite 没有放进来：这些日志里没有它们和这条测试重叠，但调度上不排除，再失败时先看失败信息里的键盘窗口。
+结果框的窗口 suite 与遮罩的 suite 都带 `.keyboardExclusive`，两者不再重叠（两者在不同的测试 target，不能嵌套，见 ADR-0021）；项目 `AGENTS.md` 写明这条约束；这条断言失败时会打印应用是否活跃和当前键盘窗口。之后 `ProviderApplicationTests` 也带上了它：其中的截图测试挂起后把 Esc 发给当前键盘窗口（`pressEscapeThroughApplication()`）。其他会取得键盘窗口的 suite 没有放进来：这些日志里没有它们和这条测试重叠，但调度上不排除，再失败时先看失败信息里的键盘窗口。
 
 ## 4. 几何断言依赖了本机的屏幕尺寸
 

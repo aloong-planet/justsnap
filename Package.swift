@@ -175,7 +175,7 @@ let package = Package(
         ),
         .testTarget(
             name: "JustSnapAppTests",
-            dependencies: ["JustSnapApp", "JustSnapCapture", "JustSnapCaptureUI", "JustSnapCore", "JustSnapUI"]
+            dependencies: ["JustSnapApp", "JustSnapCapture", "JustSnapCaptureTestSupport", "JustSnapCaptureUI", "JustSnapCore", "JustSnapUI"]
         ),
         .testTarget(
             name: "JustSnapCoreTests",
