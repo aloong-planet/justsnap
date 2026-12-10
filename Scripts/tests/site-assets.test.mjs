@@ -528,8 +528,8 @@ test('screenshots the tool did not finish stop the run, with every problem liste
   assert.deepEqual(clones(result), [])
 })
 
-test('what the screenshots are rendered from must be committed: a change to the tool, the app\'s views or the package stops the run before the tool starts', async () => {
-  for (const [path, text] of [['Sources/JustSnapSiteShots/main.swift', '// edited\n'], ['JustSnap/UI/ResultBox.swift', '// new, not added\n'], ['Package.swift', '// edited\n'], ['Package.resolved', '{}\n']]) {
+test('what the screenshots are rendered from must be committed: a change to the tool, the app\'s views, the capture module or the package stops the run before the tool starts', async () => {
+  for (const [path, text] of [['Sources/JustSnapSiteShots/main.swift', '// edited\n'], ['JustSnap/UI/ResultBox.swift', '// new, not added\n'], ['Capture/Sources/JustSnapCaptureUI/FrozenCaptureOverlayController.swift', '// edited\n'], ['Package.swift', '// edited\n'], ['Package.resolved', '{}\n']]) {
     const root = justsnap()
     mkdirSync(dirname(join(root, path)), { recursive: true })
     writeFileSync(join(root, path), text)

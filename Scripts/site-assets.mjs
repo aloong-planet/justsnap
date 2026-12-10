@@ -9,7 +9,7 @@
 // What it does, in order:
 //   1. Refuses to go on when anything the assets are made from has uncommitted changes, since the pull request names
 //      this repository's HEAD as their source: Distribution/AppIcon.svg always, and when it renders the screenshots
-//      itself also Sources/, JustSnap/, Package.swift and Package.resolved.
+//      itself also Sources/, JustSnap/, Capture/, Package.swift and Package.resolved.
 //   2. Derives the site's icon from the app icon's SVG (the 824-point tile without the drop shadow) and refuses to go on
 //      unless the result draws the same artwork as Distribution/AppIcon.svg; the PNG is rendered from that SVG with
 //      `sips` at 192 pixels, so it runs on macOS.
@@ -47,7 +47,7 @@ export const ASSET_DIR = 'apps/justsnap/public'
 export const ICON_SOURCE = 'Distribution/AppIcon.svg'
 export const ICON_PNG_SIZE = 192
 /** What the screenshots are rendered from: the tool, the app's views and their resources, and the package that builds them */
-export const SHOT_INPUTS = ['Sources', 'JustSnap', 'Package.swift', 'Package.resolved']
+export const SHOT_INPUTS = ['Sources', 'JustSnap', 'Capture', 'Package.swift', 'Package.resolved']
 const XCRUN = '/usr/bin/xcrun'
 const DEFAULT_DEVELOPER_DIR = '/Applications/Xcode.app/Contents/Developer'
 

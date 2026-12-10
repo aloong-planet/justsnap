@@ -1,0 +1,92 @@
+# Capture module
+
+The screen capture of JustSnap, kept independent of the rest of the app so that another macOS app can take it as a reference, or copy it, to add region capture of its own. Nothing in this folder imports another JustSnap module; it depends only on Apple frameworks (ADR-0021 in `docs/adr/`).
+
+What it does:
+
+- On start, an overlay covers every display at once, then every display is frozen with ScreenCaptureKit. The selection is made on the frozen frames, so video and animations stay as they were when the capture began.
+- The capturing app's own windows are never in the frozen frames.
+- Hovering highlights the window under the pointer (the Dock strip as one region, the desktop as the whole display); a click takes it, a drag draws a rectangle.
+- A confirmed selection has handles: it can be moved and resized until the host locks it.
+- The selection is cropped from the frozen frame at its physical pixel size and encoded as an 8-bit sRGB PNG.
+- Displays that disconnect, sleep or change resolution during a capture are dropped one by one; the capture ends when none is left, or when the confirmed selection's display goes.
+- Starting a capture while one is on screen replaces it only once the new one is frozen and shown; any failure shows the old one again.
+
+## What to copy
+
+| Folder | Target | Contents |
+|---|---|---|
+| `Sources/JustSnapCapture` | engine, no AppKit | freeze (`CaptureFreezeCoordinator`, `ScreenCaptureKitFrozenDisplayCapturer`), selection and crop (`CaptureSelectionSession`, `SRGBPNGCropper`, `encodeSRGBPNG`), snap regions (`CaptureSnapRegionResolver`), coordinates (`CaptureCoordinateMapper`), screen recording permission (`CoreGraphicsScreenCapturePermissionChecker`, `ScreenCapturePermissionCoordinator`, `UserDefaultsPermissionRequestHistoryStore`) |
+| `Sources/JustSnapCaptureUI` | AppKit | `CaptureFlow` (the whole capture, start to confirmed selection), the overlay (`FrozenCaptureOverlayController`), the window list (`CoreGraphicsCaptureWindowListing`) and the display monitor (`CaptureDisplayMonitor`) |
+| `Tests/JustSnapCaptureTests`, `Tests/JustSnapCaptureUITests` | Swift Testing | the module's tests; the UI tests open real windows |
+| `Tests/JustSnapCaptureTestSupport` | test-only | `.keyboardExclusive`, a test trait for tests of different targets that take the keyboard (see Tests) |
+| `Example` | executable | the smallest integration: start a capture, write the selection to a PNG file |
+
+The `JustSnap` prefix of the module names is only this repository's convention; the type names carry no prefix. Copy the two source folders into one or two targets of your own, under any name, and change the `import` lines to match.
+
+## Requirements
+
+- macOS 14.4 or later: the freeze uses `SCShareableContent.currentProcess` to leave the app's own windows out.
+- Swift 6 language mode (the code is written for strict concurrency).
+- Frameworks: ScreenCaptureKit, CoreGraphics, ImageIO, UniformTypeIdentifiers, AppKit, QuartzCore.
+- The Screen Recording permission. Add `NSScreenCaptureUsageDescription` to the app's `Info.plist`. No entitlement is needed for capture, and it works in an App Sandbox. Reading the window list for snap regions needs no permission.
+- macOS only lets the app capture after a restart once the permission is granted. `ScreenCapturePermissionCoordinator` walks through this: request once, then open System Settings, then ask for a restart. Its states are in `ScreenCapturePermissionReadiness`.
+
+## Using it
+
+```swift
+let flow = CaptureFlow(
+    freezer: CaptureFreezeCoordinator(
+        permissionChecker: CoreGraphicsScreenCapturePermissionChecker(),
+        capturer: ScreenCaptureKitFrozenDisplayCapturer(),
+        cropper: SRGBPNGCropper()
+    ),
+    windowListing: CoreGraphicsCaptureWindowListing(),
+    displayMonitor: CaptureDisplayMonitor(
+        notifications: .default,
+        workspaceNotifications: NSWorkspace.shared.notificationCenter,
+        readGeometries: CaptureDisplayMonitor.liveGeometries
+    )
+)
+
+let result = await flow.start(handlers: CaptureFlow.Handlers(
+    onSelection: { selection in /* selection.png, selection.screenFrame, selection.screen */ },
+    onEscape: { Task { await flow.end() } },
+    onDisplaysLost: { await flow.end() },
+    onSelectionFailed: { await flow.end() }
+))
+```
+
+`Example/main.swift` is the same as a complete program.
+
+`start` returns once the capture is on screen (`.committed`) or could not be shown. Only one start runs at a time; another returns `.alreadyStarting`.
+
+- `.permissionRequired`: show your permission guidance.
+- `.failed`: tell the user the capture failed.
+- `.declined` and `.superseded`: what your own `canCommit` or `end()` asked for.
+
+In each of these cases a capture that was already on screen is shown again unchanged.
+
+The hooks of `start` let the host app join the capture without the flow knowing about it:
+
+- `onPresented`: the overlay is up (hide your own panels here).
+- `canCommit`: is this capture still wanted now that its frames are frozen?
+- `onCommitted`: the new capture replaced the old one. It runs before anything else can run, so retire what belonged to the old capture here.
+
+While a capture is on screen, the host app can:
+
+- `currentSelectionPNG()`: read the crop of the selection as it is after any adjustment still being cropped.
+- `presentAlert(_:onDisplay:)`: show an alert as a sheet of the overlay. A modal alert would land under the overlay, which sits at the screen-saver level.
+- `setSelectionEnabled(_:)`: hold the overlay still while a panel such as a save panel is open.
+- `lockSelection()`: fix the selection once the host acts on it.
+- `end()`: close everything and release the frozen frames.
+
+## Left to the host app
+
+The module has no user-visible text and no toolbar. What a selection is used for (copy, save, send somewhere), the buttons beside it, the alerts and their wording, the permission onboarding screens, and when a capture ends are all the host's. In JustSnap that is `Sources/JustSnapApp/JustSnapApplicationModel.swift`.
+
+## Tests
+
+The UI tests open real windows: run them without touching the Mac and with a hard timeout.
+
+Swift Testing runs suites in parallel, even across test targets. A test that suspends and then reads which window has the keyboard can therefore see a window another test made key in the meantime. Mark every suite whose tests take the keyboard with `.keyboardExclusive` from `JustSnapCaptureTestSupport`, so that no two of them run at the same time. `.serialized` only orders the tests of one suite.

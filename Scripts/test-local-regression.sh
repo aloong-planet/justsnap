@@ -53,7 +53,10 @@ desktop_cases_needed() {
     python3 Scripts/desktop-regression-needed.py || result=$?
     [[ "$result" -ne 10 ]]
 }
-run_stage strict-build swift build -Xswiftc -warnings-as-errors -Xcc -Wall -Xcc -Wextra -Xcc -Werror
+# The import check fails a target that imports a module it does not declare, which keeps Capture/ free of
+# the rest of JustSnap (ADR-0021).
+run_stage strict-build swift build --explicit-target-dependency-import-check error \
+    -Xswiftc -warnings-as-errors -Xcc -Wall -Xcc -Wextra -Xcc -Werror
 run_stage script-tests python3 -m unittest discover -s Scripts/tests -p 'test_*.py' -v
 run_stage mirror-tests node --test Scripts/tests/*.test.mjs
 # Construction records are not committed, so only the main checkout has the checklist.
