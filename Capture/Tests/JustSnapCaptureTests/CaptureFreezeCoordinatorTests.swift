@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 import Testing
-@testable import JustSnapCore
+@testable import JustSnapCapture
 
 @Suite("Capture freeze coordinator")
 struct CaptureFreezeCoordinatorTests {

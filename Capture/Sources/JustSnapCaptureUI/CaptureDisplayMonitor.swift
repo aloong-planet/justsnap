@@ -1,15 +1,15 @@
 import AppKit
-import JustSnapCore
+import JustSnapCapture
 
 /// Reads display state at the OS boundary; notification payloads contain no geometry.
 @MainActor
-final class CaptureDisplayMonitor: NSObject {
+public final class CaptureDisplayMonitor: NSObject {
     private let notifications: NotificationCenter
     private let workspaceNotifications: NotificationCenter
     private let readGeometries: @MainActor () -> [CaptureDisplayGeometry]
     private var onChange: (@MainActor ([CaptureDisplayGeometry]) -> Void)?
 
-    init(
+    public init(
         notifications: NotificationCenter,
         workspaceNotifications: NotificationCenter,
         readGeometries: @escaping @MainActor () -> [CaptureDisplayGeometry]
@@ -20,9 +20,9 @@ final class CaptureDisplayMonitor: NSObject {
         super.init()
     }
 
-    func currentGeometries() -> [CaptureDisplayGeometry] { readGeometries() }
+    public func currentGeometries() -> [CaptureDisplayGeometry] { readGeometries() }
 
-    func start(_ onChange: @escaping @MainActor ([CaptureDisplayGeometry]) -> Void) {
+    public func start(_ onChange: @escaping @MainActor ([CaptureDisplayGeometry]) -> Void) {
         stop()
         self.onChange = onChange
         notifications.addObserver(self, selector: #selector(configurationChanged),
@@ -31,7 +31,7 @@ final class CaptureDisplayMonitor: NSObject {
             name: NSWorkspace.screensDidSleepNotification, object: nil)
     }
 
-    func stop() {
+    public func stop() {
         notifications.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
         workspaceNotifications.removeObserver(self, name: NSWorkspace.screensDidSleepNotification, object: nil)
         onChange = nil
@@ -45,7 +45,7 @@ final class CaptureDisplayMonitor: NSObject {
         onChange?([])
     }
 
-    static func liveGeometries() -> [CaptureDisplayGeometry] {
+    public static func liveGeometries() -> [CaptureDisplayGeometry] {
         NSScreen.screens.compactMap { screen in
             guard let id = (screen.deviceDescription[
                 NSDeviceDescriptionKey("NSScreenNumber")

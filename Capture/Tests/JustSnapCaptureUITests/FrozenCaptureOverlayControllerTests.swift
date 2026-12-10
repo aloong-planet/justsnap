@@ -1,10 +1,12 @@
 import AppKit
 import CoreGraphics
 import Testing
-import JustSnapCore
-@testable import JustSnapUI
+import JustSnapCapture
+import JustSnapCaptureTestSupport
+@testable import JustSnapCaptureUI
 
-@Suite("Frozen capture overlay", .serialized)
+// Keyboard-exclusive: its alert test reads the keyboard after suspending.
+@Suite("Frozen capture overlay", .serialized, .keyboardExclusive)
 @MainActor
 struct FrozenCaptureOverlayControllerTests {
     @Test("a replacement that cannot cover a display keeps the current overlay")

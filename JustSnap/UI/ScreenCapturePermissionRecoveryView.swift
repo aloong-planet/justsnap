@@ -1,5 +1,6 @@
 import SwiftUI
 import JustSnapCore
+import JustSnapCapture
 
 public struct ScreenCapturePermissionRecoveryView: View {
     private let state: ScreenCapturePermissionReadiness

@@ -41,13 +41,53 @@ let package = Package(
         ),
     ],
     targets: [
+        // The capture module (ADR-0021): everything in Capture/ depends only on Apple frameworks and
+        // on itself, so another app can take the folder as a reference. Keep JustSnap modules out of it.
         .target(
-            name: "JustSnapCore",
-            dependencies: ["JustSnapHotKeyShim", "JustSnapProcessShim"],
+            name: "JustSnapCapture",
+            path: "Capture/Sources/JustSnapCapture",
             linkerSettings: [
                 .linkedFramework("CoreGraphics"),
                 .linkedFramework("ImageIO"),
                 .linkedFramework("ScreenCaptureKit"),
+                .linkedFramework("UniformTypeIdentifiers"),
+            ]
+        ),
+        .target(
+            name: "JustSnapCaptureUI",
+            dependencies: ["JustSnapCapture"],
+            path: "Capture/Sources/JustSnapCaptureUI",
+            linkerSettings: [
+                .linkedFramework("AppKit"),
+                .linkedFramework("QuartzCore"),
+            ]
+        ),
+        .executableTarget(
+            name: "JustSnapCaptureExample",
+            dependencies: ["JustSnapCapture", "JustSnapCaptureUI"],
+            path: "Capture/Example"
+        ),
+        // Test-only: shared by test targets that open windows, never linked into the app.
+        .target(
+            name: "JustSnapCaptureTestSupport",
+            path: "Capture/Tests/JustSnapCaptureTestSupport"
+        ),
+        .testTarget(
+            name: "JustSnapCaptureTests",
+            dependencies: ["JustSnapCapture"],
+            path: "Capture/Tests/JustSnapCaptureTests"
+        ),
+        .testTarget(
+            name: "JustSnapCaptureUITests",
+            dependencies: ["JustSnapCapture", "JustSnapCaptureTestSupport", "JustSnapCaptureUI"],
+            path: "Capture/Tests/JustSnapCaptureUITests"
+        ),
+        .target(
+            name: "JustSnapCore",
+            dependencies: ["JustSnapCapture", "JustSnapHotKeyShim", "JustSnapProcessShim"],
+            linkerSettings: [
+                .linkedFramework("CoreGraphics"),
+                .linkedFramework("ImageIO"),
                 .linkedFramework("Security"),
                 .linkedFramework("UniformTypeIdentifiers"),
             ]
@@ -68,7 +108,7 @@ let package = Package(
         ),
         .target(
             name: "JustSnapUI",
-            dependencies: ["JustSnapCore"],
+            dependencies: ["JustSnapCapture", "JustSnapCaptureUI", "JustSnapCore"],
             path: "JustSnap",
             sources: ["UI"],
             resources: [.process("Resources/Localization")]
@@ -87,6 +127,8 @@ let package = Package(
         .executableTarget(
             name: "JustSnapApp",
             dependencies: [
+                "JustSnapCapture",
+                "JustSnapCaptureUI",
                 "JustSnapCore",
                 "JustSnapSparkle",
                 "JustSnapUI",
@@ -128,7 +170,7 @@ let package = Package(
         ),
         .testTarget(
             name: "JustSnapAppTests",
-            dependencies: ["JustSnapApp", "JustSnapCore", "JustSnapUI"]
+            dependencies: ["JustSnapApp", "JustSnapCapture", "JustSnapCaptureUI", "JustSnapCore", "JustSnapUI"]
         ),
         .testTarget(
             name: "JustSnapCoreTests",
@@ -136,7 +178,7 @@ let package = Package(
         ),
         .testTarget(
             name: "JustSnapUITests",
-            dependencies: ["JustSnapCore", "JustSnapUI"]
+            dependencies: ["JustSnapCaptureTestSupport", "JustSnapCore", "JustSnapUI"]
         ),
         .testTarget(
             name: "JustSnapSparkleTests",

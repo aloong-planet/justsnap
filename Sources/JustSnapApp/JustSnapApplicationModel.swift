@@ -4,6 +4,8 @@ import SwiftUI
 import JustSnapCore
 import JustSnapSparkle
 import JustSnapUI
+import JustSnapCapture
+import JustSnapCaptureUI
 
 @MainActor
 final class JustSnapApplicationModel: ObservableObject {

@@ -1,5 +1,6 @@
 import SwiftUI
 import JustSnapCore
+import JustSnapCapture
 
 enum MenuCaptureActionHandler {
     static func perform(

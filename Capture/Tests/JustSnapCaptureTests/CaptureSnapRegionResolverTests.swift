@@ -1,6 +1,6 @@
 import CoreGraphics
 import Testing
-@testable import JustSnapCore
+@testable import JustSnapCapture
 
 // The window list below copies the shape of a real CGWindowListCopyWindowInfo result recorded
 // on a 1512 × 982 display (2026-10-28): front to back, an alpha-0 input method window at a

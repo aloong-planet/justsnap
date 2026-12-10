@@ -4,6 +4,7 @@ import Testing
 import JustSnapCore
 import JustSnapUI
 @testable import JustSnapApp
+import JustSnapCapture
 
 // Snap regions (v1-core::REQ-006): hover latency with many windows and the real window list of
 // a signed sandboxed app are checked on the installed build, not here.

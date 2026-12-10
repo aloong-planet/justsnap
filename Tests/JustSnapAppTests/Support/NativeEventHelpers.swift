@@ -8,6 +8,7 @@ import Vision
 import JustSnapCore
 import JustSnapUI
 @testable import JustSnapApp
+import JustSnapCapture
 
 // Waits and native input the application tests share.
 

@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
+import JustSnapCapture
 
 /// One image representation read from the clipboard, in the clipboard's own type order.
 public struct ClipboardImageRepresentation: Equatable, Sendable {
