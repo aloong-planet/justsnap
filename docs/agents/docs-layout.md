@@ -1,41 +1,45 @@
-# 文档布局
+# Documentation layout
 
-本仓库采用单上下文结构。
+Where this repository's documents live, which of them can be relied on, and which cannot.
 
-## 结论类文档
+## Conclusions and process are different things
 
-| 位置 | 内容 |
+**Conclusions** answer "what is right now" and any skill may rely on them:
+
+| Location | Question it answers | Maintained by |
+|---|---|---|
+| `docs/CONTEXT.md` | What each term means exactly, and which synonyms to avoid | `/domain-modeling` |
+| `docs/adr/` | Why something was decided, and what was rejected | `/domain-modeling` |
+| `docs/specs/<slug>.md` | A feature's current behaviour, its settled boundaries, and what it explicitly does not do | `/to-spec` |
+| `docs/prototypes/` | Design references for interfaces and state models | `/prototype` |
+| `docs/postmortems/` | The causal chain of an incident | `/implement` |
+| `docs/ops/` | This project's operations manuals (the actual values for signing, packaging, releasing) | this project |
+
+**Process** answers "how was it done at the time":
+
+| Location | Contents |
 |---|---|
-| `docs/CONTEXT.md` | 产品领域术语及应避免的同义词 |
-| `docs/adr/` | 架构决策、备选项及取舍原因 |
-| `docs/specs/<slug>.md` | 功能的现行用户可见行为、需求、边界和明确不做的内容 |
-| `docs/prototypes/` | 界面与状态模型原型 |
-| `docs/postmortems/` | 事故与问题的因果分析 |
-| `docs/ops/` | 签名、打包、发布等运维手册 |
+| `docs/.workings/<slug>/` | Local tickets, requirement alignment records, feature checklists, the delivery note of each delivery |
 
-## 过程类文档
+**`docs/.workings/` is not in the repository (the repository's `.gitignore` ignores the whole directory). Its contents are kept, not deleted, but no skill may treat them as a reliable source.** Which checkout to write them in when working in a worktree is set by the global instructions' section on storing working records. Read them only to answer "why was this done this way at the time", never to infer the current state. Where they conflict with a conclusion document, the conclusion document wins, **and the working records need not be corrected**: they are meant to stay as they were. It is a hidden directory: it takes no part in publishing documents and is not matched by globs such as `docs/**/*.md`.
 
-`docs/.workings/<slug>/` 保存施工票、`review-code.md` 和
-`review-tests.md`。它被 `.gitignore` 忽略、不提交，只存在于仓库主检出中。
+## Read these first
 
-过程类文档在合并后保留，但不能作为当前行为的可靠依据。与结论类
-文档冲突时，以结论类文档为准。
+Before changing code or proposing a plan, read:
 
-## 开始工作前
+- The table of contents of `docs/CONTEXT.md`, then single entries for the terms you use (how to read it is in the global instructions' section on reading the project glossary); if `docs/CONTEXT-MAP.md` exists, use it to find the `CONTEXT.md` of the context the topic belongs to (format and inference rules are in `/domain-modeling`'s `CONTEXT-FORMAT.md`)
+- The ADRs in `docs/adr/` that concern the area being changed; in a multi-context repository, also the `docs/adr/` under that context's directory
 
-先读取：
+**If these files do not exist, carry on silently.** Do not point out that they are missing or suggest creating them early: `/domain-modeling` creates them when a term or decision is actually settled.
 
-- `docs/CONTEXT.md`
-- `docs/adr/` 中与当前工作相关的 ADR
+## Use the glossary's words
 
-文件尚不存在时静默继续，由对应 skill 在首次需要时创建。
+Wherever an output names a domain concept (issue titles, plans, hypotheses, test names), **it must use the word defined in `CONTEXT.md`**, not drift to a synonym its `_Avoid_` list names.
 
-## 统一术语
+A concept you need that is missing from the glossary is a signal: either you are inventing a way of speaking this project does not use (reconsider), or an entry is really missing (note it and hand it to `/domain-modeling`).
 
-issue、方案、假设和测试名称必须使用 `CONTEXT.md` 中定义的术语。
-需要的新概念应交由领域建模流程裁定。
+## Name any conflict with an existing ADR
 
-## ADR 冲突
+If an output contradicts an ADR, **it must say so by name, never override it silently**:
 
-新方案与现有 ADR 冲突时，必须明确指出所冲突的 ADR 及重新讨论的原因，
-不得静默覆盖。
+> _Contradicts ADR-0007 (event-sourced orders), but worth reopening because…_

@@ -34,4 +34,4 @@
 ## 新增防线与证据边界
 
 - 历史页的 Provider 筛选改用 AppKit `NSPopUpButton`，与模型选择器的做法相同。测试照旧经 `performActionForItem` 选项，不打开菜单。
-- 项目 `AGENTS.md` 的「测试与回归验证」写明了打开菜单与硬超时两条约束。依据是上面的日志：xctest 一退出 key thief 就清零（00:13:20.720，`process death - 0x0-0xa82a82 (xctest)`），所以测试进程能被按时结束，占住键盘的时间就不会超过这个时限。这两条靠写测试和运行测试的人遵守，没有门禁。
+- 项目 `AGENTS.md` 的「Tests and regression checks」写明了打开菜单与硬超时两条约束。依据是上面的日志：xctest 一退出 key thief 就清零（00:13:20.720，`process death - 0x0-0xa82a82 (xctest)`），所以测试进程能被按时结束，占住键盘的时间就不会超过这个时限。这两条靠写测试和运行测试的人遵守，没有门禁。
