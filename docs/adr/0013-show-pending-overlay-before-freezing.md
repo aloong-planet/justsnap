@@ -1,45 +1,39 @@
-# ADR-0013: 截图触发后先显示待冻结遮罩
+# ADR-0013: Show the pending overlay before freezing, letting the mouse through
 
-- 状态: 已接受（2026-10-28）
+- Status: Accepted (2026-12-11)
 
-## 背景与问题
+## Context
 
-ADR-0010 要求全部可用显示器冻结完成后才建立选区遮罩。在 Apple M1 Pro 的 Retina 屏上，ScreenCaptureKit 冻结一块显示器约需 100–200 ms（进程内首次更慢），旧遮罩再在主线程新建面板并重绘整幅冻结帧，主线程约 160–325 ms 后才显示遮罩，在已安装 App 上从真实快捷键到屏幕上出现遮罩实测约 280–570 ms，并明确反馈截图“需要过一会儿才能出来”。对照 Snipaste 2.7.2 的静态逆向报告：它复用常驻全屏窗口，只抓光标所在屏后立即显示，抓屏走同步 CoreGraphics 接口；VLMSnapper 必须冻结所有显示器，而 `CGWindowListCreateImage` 与 `CGDisplayCreateImage` 自 macOS 15 SDK 起已不可用，ScreenCaptureKit 的冻结耗时压不到一帧以内。
+Freezing every display with ScreenCaptureKit takes long enough to notice, so a capture that shows its overlay only after the freeze feels slow, and the synchronous CoreGraphics capture calls are obsoleted in the macOS 15 SDK. Whatever is on screen before the frozen frame arrives must stay out of the frame. A window that takes the mouse under the pointer makes the app underneath see the pointer leave and drop its hover content, tooltips and hover popups, before the frame is taken.
 
-## 备选项
+## Options
 
-1. **截图准入后立即在每块显示器上显示与冻结后外观相同的待冻结遮罩，同时冻结；冻结帧就绪后放入同一遮罩窗口，失败时撤下待冻结遮罩并恢复原状态**
-2. 保持先冻结后显示，只优化冻结与绘制（缓存内容快照、复用面板、图层渲染）——否决：实测冻结本身仍需约 65–150 ms，进程内首次约 200 ms，仍是可感知的延迟。
-3. 依赖 `NSWindow.sharingType = .none` 把遮罩排除在冻结帧外——否决：ScreenCaptureKit 对该属性的处理并不一致（Apple 开发者论坛中 DTS 已要求提交缺陷报告），第三方也报告了 macOS 15 起的行为变化；改用已采用的、在同一内容快照中按当前进程排除的内容过滤器。
-4. 回退到 CoreGraphics 同步抓屏——否决：两个接口在 macOS 15 SDK 中均为 obsoleted，只能动态调用，随时可能被移除。
-5. 常驻 ScreenCaptureKit 屏幕流以便随时取帧——否决：持续录屏会常亮系统录屏指示并持续占用资源，与 ADR-0010“选区过程不需要持续录屏”相悖。
-6. 预先建好下一组遮罩面板，触发时只排序显示——暂缓：主线程显示开销实测 4–11 ms；按屏幕录制测量（单屏 3 轮），复用已建面板比新建同样的空面板早 −2–22 ms 上屏，比当前新建带遮罩视图的面板早 15–33 ms，波动与之相当；预建需要处理显示器变化与隐藏面板的生命周期。重启条件：屏幕录制测得新建面板稳定比复用晚一帧（16 ms）以上。
+1. **Show a pending overlay with the frozen look on every display as soon as the capture is admitted and freeze at the same time; the pending overlay takes the keyboard but lets the mouse through, and takes the mouse once its frozen frame is attached**
+2. A pending overlay that takes the mouse too, or only mouse-moved events, so that a selection can start before the frame — rejected: the app under the pointer drops its hover content as soon as the overlay appears, so captures of tooltips and hover menus lose them.
+3. Freeze first and show the overlay afterwards, freezing and drawing faster — rejected: the freeze alone is still a perceptible delay.
+4. Keep the overlay out of the frame with `NSWindow.sharingType = .none` — rejected: ScreenCaptureKit handles that property inconsistently, and its behavior was reported to change from macOS 15.
+5. Synchronous CoreGraphics capture — rejected: both calls are obsoleted in the macOS 15 SDK.
+6. A permanent ScreenCaptureKit stream to take a frame at any time — rejected: it keeps the system recording indicator on and holds resources, against ADR-0010.
+7. Build the next overlay panels in advance — deferred: a new panel reaches the screen as fast as a reused one, and reuse must track display changes; reopen when a screen recording shows new panels steadily more than one frame (16 ms) later.
 
-## 决策
+## Decision
 
-选定**方案 1**。截图请求通过准入后，我们立即在每块已连接显示器上显示待冻结遮罩：与冻结后相同的暗色遮罩覆盖实时屏幕，不新增加载提示或文案；同一时刻开始冻结。冻结仍按 ADR-0010 从同一 ScreenCaptureKit 内容快照中排除 VLMSnapper 自身，因此待冻结遮罩不会进入冻结帧。
+We adopt **option 1**. Once a capture is admitted, we show on every connected display a pending overlay that dims the live screen as the frozen overlay does, with no loading hint, and start the freeze at the same moment; the freeze excludes JustSnap's own process from its ScreenCaptureKit content snapshot (ADR-0010), so the overlay never enters a frame. Until its frozen frame is attached, the pending overlay takes the keyboard, so `Esc` reaches it, but not the mouse: presses, drags and hover reach the app underneath, and the snap region follows the pointer by observing its moves. Once the frames pass the geometry recheck, each becomes the layer content of its pending window, windows without a frame are withdrawn, the overlay takes the mouse, and only then do the previous overlay, toolbar, result box and the recorded source windows go. `Esc` or app termination before that leaves the capture, a selection being replaced included, and a late frame is dropped; a failed freeze, an overlay that covers no display or a request no longer valid withdraws the pending overlay and shows the previous selection again as it was.
 
-冻结帧就绪并通过几何复核后，帧作为图层内容放入原遮罩窗口，不重建窗口；没有冻结帧的显示器撤下其遮罩；之后才退下旧遮罩、旧操作栏、待替换的结果工作区与已记录的来源界面。
+## Consequences
 
-待冻结期间遮罩接管键鼠，包括透明的选区内部。冻结帧到达前完成的矩形拖拽保留，帧到达后按冻结帧裁切。`Esc` 或应用准备退出时退出截图，包括被替换的旧选区；为本次截图预留的结果工作区恢复可用，迟到的冻结结果丢弃。冻结失败、新遮罩无法覆盖任何显示器或请求失效时撤下待冻结遮罩，原选区遮罩与操作栏原样恢复。
+- Positive: the overlay is on screen a few tens of milliseconds after the shortcut and covers each display from its first frame; dragging never redraws a full frozen frame on the main thread.
+- Positive: hover content of the app under the pointer, browser and Electron hover popups and tooltips included, stays on screen through the freeze and is in the frozen frame.
+- Negative: a press or drag made before the frame arrives goes to the app underneath and starts no selection; the window is about the freeze time.
+- Negative: until the frame replaces it, video and animation keep playing under the dim, and JustSnap windows such as the menu bar panel or a result box show under the overlay.
+- Negative: keeping the overlay out of the frame rests entirely on the per-process content filter, which only a signed app can confirm.
+- Negative: the pointer keeps the shape the app underneath gives it until the frame arrives.
+- Neutral: the overlay looks the same before and after the freeze; no new interface or wording appears.
 
-本决策取代 ADR-0010 中“全部可用冻结帧完成后，应用先建立新的不透明 `.screenSaver` 级选区遮罩”的显示时序；冻结时机、裁切来源、排除自身、失败保留与资源释放等其余决定不变。
+## Sources
 
-## 后果
-
-- 正面：在已安装 App 上从真实快捷键到屏幕上出现遮罩，旧版（先冻结）实测首帧约 280–570 ms，新版约 80–160 ms（5 次中位约 90 ms，最慢一次为启动后首次截图）且首帧即覆盖整屏；其中显示遮罩的主线程开销仅约 4–11 ms，其余为窗口服务器合成。拖拽选区不再在主线程重绘整幅冻结帧。
-- 正面：冻结完成前的鼠标与键盘不再落到下层应用。
-- 负面：冻结帧在遮罩出现后约 100–200 ms 才替换实时画面；这段时间视频或动画仍在暗色遮罩下播放，菜单栏面板、管理中心或结果窗口等 VLMSnapper 界面在遮罩下可见，冻结帧替换后从画面中消失。
-- 负面：冻结帧不含遮罩完全依赖按当前进程排除的内容过滤器；ScreenCaptureKit 的合成结果只能在签名 App 中验收。
-- 中性：冻结前后选区界面外观一致，没有新的界面形态或文案。
-
-## 后续修订
-
-- ADR-0015（提议）删除结果工作区：待替换的是上一次截图的选区和结果框。新冻结帧显示后才关闭旧结果框，冻结失败时原样恢复；冻结完成前按 `Esc` 则全部退出，不再恢复。本 ADR 关于待冻结遮罩显示时序的决定不变。
-
-## 来源
-
-- [实测记录](../.workings/capture-instant-overlay/measurements.md)：同机、同一测量程序对比改动前后的显示时延、冻结帧排除效果与拖拽开销
-- Snipaste 2.7.2 截图链路静态逆向报告（REA 6.5.0 调 Ghidra 12.1.4，arm64 切片；本机材料，未入库）
-- macOS 26.0 SDK `CoreGraphics/CGWindow.h`、`CGDirectDisplay.h`：`SCREEN_CAPTURE_OBSOLETE(10.5,14.0,15.0)`、`SCREEN_CAPTURE_OBSOLETE(10.6,14.4,15.0)`
-- [Apple Developer Forums 808016](https://developer.apple.com/forums/thread/808016)：`NSWindowSharingNone` 在 ScreenCaptureKit 中的行为不一致，DTS 要求提交缺陷报告
+- Installed app, real shortcut to the first overlay frame (Apple M1 Pro, Retina): about 280–570 ms freezing first, about 80–160 ms with the pending overlay; freezing one display takes about 65–200 ms.
+- Chrome page sampled under the overlay, macOS 27.2, 2026-12-11: the installed app lost the CSS hover popup in the first sample after the overlay appeared; an overlay taking only the keyboard kept it and the `title` tooltip for 1.3 s (2 of 2 runs), one taking only the mouse lost the popup (2 of 2).
+- Snipaste 2.7.2 capture path, static reverse-engineering report (local material, not in the repository).
+- macOS 26.0 SDK `CoreGraphics/CGWindow.h` and `CGDirectDisplay.h`: `SCREEN_CAPTURE_OBSOLETE(10.5,14.0,15.0)`, `SCREEN_CAPTURE_OBSOLETE(10.6,14.4,15.0)`.
+- [Apple Developer Forums 808016](https://developer.apple.com/forums/thread/808016): `NSWindowSharingNone` behaves inconsistently in ScreenCaptureKit.

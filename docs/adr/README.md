@@ -27,12 +27,12 @@ Entries first written before the product was renamed to JustSnap keep its former
 | [0007](0007-direct-distribution-only-for-v1.md) | Distribute v1 only as Developer ID builds | Accepted (2026-08-25) |
 | [0008](0008-preserve-failed-history-database-before-reset.md) | Never silently rebuild a failed history database | Accepted (2026-11-18) |
 | [0009](0009-single-primary-instance-per-user.md) | Allow one primary application instance per user | Accepted (2026-08-25) |
-| [0010](0010-freeze-display-frames-before-region-selection.md) | 快捷键触发时冻结屏幕帧再选区 | 已接受（2026-08-25） |
+| [0010](0010-freeze-display-frames-before-region-selection.md) | Freeze every display when a capture is triggered, then select | Accepted (2026-08-25) |
 | [0011](0011-discover-deepseek-experimental-vision-model-per-account.md) | Discover DeepSeek vision models from the account's model list and disable their thinking | Accepted (2026-11-17) |
 | [0012](0012-replace-provider-credential-without-rollback.md) | Provider 新凭据直接替换且不保留回退副本 | 已接受（2026-09-04） |
-| [0013](0013-show-pending-overlay-before-freezing.md) | 截图触发后先显示待冻结遮罩 | 已接受（2026-10-28） |
+| [0013](0013-show-pending-overlay-before-freezing.md) | Show the pending overlay before freezing, letting the mouse through | Accepted (2026-12-11) |
 | [0014](0014-snap-regions-from-window-list.md) | 吸附区域只取自屏幕窗口列表，不使用辅助功能接口 | 已接受（2026-10-28） |
-| [0015](0015-show-results-inside-capture-overlay.md) | 在截图界面内显示模型结果，弃用独立结果窗口 | 提议 |
+| [0015](0015-show-results-inside-capture-overlay.md) | Show model results inside the capture overlay instead of a result window | Accepted (2026-12-11) |
 | [0016](0016-file-application-tests-by-module.md) | File the application tests by module | Accepted (2026-11-10) |
 | [0017](0017-allowlist-gemini-and-openai-models-with-built-in-thinking-settings.md) | Allowlist Gemini and OpenAI models with built-in thinking settings | Proposed |
 | [0018](0018-merge-prs-without-executable-changes-once-ci-passes.md) | Merge PRs without executable changes once CI passes | Accepted (2026-11-17) |

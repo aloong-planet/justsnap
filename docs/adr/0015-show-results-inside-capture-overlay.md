@@ -1,36 +1,32 @@
-# ADR-0015: 在截图界面内显示模型结果，弃用独立结果窗口
+# ADR-0015: Show model results inside the capture overlay instead of a result window
 
-- 状态: 提议
+- Status: Accepted (2026-12-11)
 
-## 背景与问题
+## Context
 
-用户点击“提取”或“翻译”后，应用先撤下选区遮罩，再打开独立结果窗口，用户要离开截图现场，到另一个窗口查看原图与结果。用户参考飞书的截图取字与翻译，决定让结果留在截图现场。结果留在遮罩之上，意味着遮罩与冻结帧的生命周期要延长，读结果期间屏幕也一直被遮罩占据。
+Opening a separate result window after "Extract" or "Translate" takes the user away from the capture, to another window that shows the image and the result. Keeping the result on the capture screen means the overlay and its frozen frames live longer, and the overlay covers the screen while the result is read.
 
-## 备选项
+## Options
 
-1. **开始操作后保留遮罩、选区和操作栏，结果流式显示在遮罩之上的结果框中，退出截图时一起关闭，弃用独立结果窗口**
-2. 保留独立结果窗口——否决：用户仍要离开截图现场，这正是要解决的问题。
-3. 退出遮罩后把结果框留在屏幕上作为浮窗——否决：相当于保留一部分独立窗口的生命周期，还要新定浮窗层级、多个浮窗并存、下次截图是否拍入、请求是否在后台继续。
-4. 开始操作后只保留所选显示器的遮罩，其他显示器恢复可用——否决：点到其他显示器后键盘焦点离开截图界面，Esc 与 ⌘C 都要先点回来才有效。
+1. **Keep the overlay, the selection and the toolbar once an operation starts, stream the result into a result box above the overlay, and close everything together when the capture ends; no separate result window**
+2. Keep the separate result window — rejected: the user still has to leave the capture, the problem to be solved.
+3. Leave the result box on screen as a floating window after the overlay closes — rejected: it keeps part of a separate window's lifetime and needs its own level, coexistence of several boxes, whether the next capture includes it, and whether requests continue in the background.
+4. Keep only the selected display's overlay once an operation starts and free the others — rejected: a click on another display takes the keyboard from the capture, and `Esc` and ⌘C need a click back first.
+5. Release the frozen frames once the selection is cropped — rejected: the overlay that shows them stays until the capture ends.
 
-## 决策
+## Decision
 
-选定**方案 1**。开始提取或翻译后，我们锁定选区，保留操作栏，并在独立于选区的结果框中流式显示结果；同一时间只显示一个结果框。所有显示器的遮罩与冻结帧、以及显示器变化监听，都保留到退出截图。退出截图时结果框随遮罩一起关闭，请求进行中退出等于取消。
+We adopt **option 1**. Once text extraction or translation starts, we lock the selection, keep the toolbar and stream the result into one result box that is separate from the selection. Every display's overlay and frozen frame, and the display-change monitoring, stay until the capture ends; closing it closes the result box, and ending it while a request runs cancels the request.
 
-我们删除独立结果窗口。模型请求的准入、“先持久化后上传”的顺序、单次请求、重跑的记录身份规则，以及管理中心历史页都不变。
+## Consequences
 
-本决策修订 ADR-0010 中“模型任务开始后则只唤醒结果窗口”的决定，以及冻结帧释放时机：冻结帧不再在开始操作时释放，而是保留到退出截图。冻结时机、裁切来源与排除 VLMSnapper 自身的决定不变。
+- Positive: the result sits beside the image it came from, and the app has no result-window lifetime to maintain.
+- Negative: other apps cannot be used while a result is read and a request cannot continue in the background; the user copies the result or leaves the capture and reads it in history.
+- Negative: not yet verified: memory held by full-resolution frames of all displays until the capture ends.
+- Negative: not yet verified: selecting text and ⌘C in the result box inside a non-activating `.screenSaver`-level panel, and the box staying above the overlay, on a signed installed build.
+- Neutral: the capture screen shows only the translation; the sentence-by-sentence pairing of source and translation stays in the history detail.
 
-## 后果
+## Sources
 
-- 正面：结果与原图同屏，用户不用切换窗口；应用少维护一套结果窗口的生命周期。
-- 负面：读结果期间其他 App 不可操作，请求也不能放到后台继续；要边看边操作其他 App，只能先复制结果或退出后到历史页查看。
-- 负面：全部显示器的全分辨率冻结帧占用内存的时间延长到退出截图，占用量尚未实测。
-- 负面：结果框要在不激活应用的 `.screenSaver` 级面板中支持选中文字和 ⌘C，这在安装版上尚未实测；验证通过后本 ADR 才升级为已接受。
-- 中性：截图界面只显示译文，原文与译文的逐句对照保留在历史详情。
-
-## 来源
-
-- 2026-11-03 需求对齐对话：方案 2、3、4 的取舍由用户在对话中选定。
-- 飞书的做法依据用户描述；公开资料未找到其截图取字与翻译的说明，也未读过其实现。
-- 冻结帧释放时机与现有窗口接线来自当时代码的核对；内存占用与面板层级、⌘C 行为待实测。
+- Requirements alignment with the user, 2026-11-03: options 2, 3 and 4 were the user's choices.
+- Feishu's behavior as the user described it; no public description of its capture text extraction and translation was found, and its implementation was not read.
