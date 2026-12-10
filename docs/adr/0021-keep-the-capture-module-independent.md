@@ -17,12 +17,12 @@ Another macOS app should be able to add region capture at the lowest cost by tak
 
 ## Decision
 
-We adopt **option 1**. Nothing in `Capture/` imports another JustSnap module, and the host app joins a capture only through the hooks of the capture flow. Text the user sees, the toolbar, what a selection is used for, onboarding and alerts stay in the host. The local gate checks that every target imports only the modules it declares, and that no target in `Capture/` declares a dependency outside it. Test suites of different test targets that take the keyboard share the `.keyboardExclusive` trait from `Capture/Tests`, because a suite of another test target cannot be their parent.
+We adopt **option 1**. Nothing in `Capture/` imports another JustSnap module, and the host app joins a capture only through the hooks of the capture flow. Text the user sees, the toolbar, what a selection is used for, onboarding and alerts stay in the host. The local gate checks that every target imports only the modules it declares, and that no target in `Capture/` declares a dependency outside it, links anything but a framework, or passes unsafe flags. Test suites of different test targets that take the keyboard share the `.keyboardExclusive` trait from `Capture/Tests`, because a suite of another test target cannot be their parent.
 
 ## Consequences
 
 - Positive: a porter copies one folder and changes the import lines; the example program is compiled on every build, so the integration it shows cannot rot unnoticed.
-- Positive: the module importing or declaring anything of the app, or a package product, fails the local gate, not a review.
+- Positive: the module importing or declaring anything of the app, a package product or a library outside the frameworks fails the local gate, not a review.
 - Negative: the flow's hooks are shaped by what JustSnap needs (`canCommit`, `onCommitted`); another host gets them whether it needs them or not.
 - Negative: `.keyboardExclusive` only works for suites that carry it; a new keyboard-taking suite without it can flake again, and nothing reports the omission.
 - Neutral: the module keeps the `JustSnap` target prefix; a porter renames the targets.

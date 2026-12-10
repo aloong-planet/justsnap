@@ -8,9 +8,14 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parents[1] / "verify-capture-module.py"
 
 
-def target(name, path=None, dependencies=()):
+def target(name, path=None, dependencies=(), settings=()):
     # Shaped like `swift package dump-package`: a target with the default path has "path": null.
-    return {"name": name, "path": path, "type": "regular", "dependencies": list(dependencies)}
+    return {"name": name, "path": path, "type": "regular", "dependencies": list(dependencies),
+            "settings": list(settings)}
+
+
+def setting(tool, kind, value):
+    return {"kind": {kind: {"_0": value}}, "tool": tool}
 
 
 def by_name(name):
@@ -19,8 +24,10 @@ def by_name(name):
 
 def clean_targets():
     return [
-        target("JustSnapCore", dependencies=[by_name("JustSnapCapture")]),
-        target("JustSnapCapture", "Capture/Sources/JustSnapCapture"),
+        target("JustSnapCore", dependencies=[by_name("JustSnapCapture")],
+               settings=[setting("linker", "linkedLibrary", "z")]),
+        target("JustSnapCapture", "Capture/Sources/JustSnapCapture",
+               settings=[setting("linker", "linkedFramework", "ScreenCaptureKit")]),
         target("JustSnapCaptureUI", "Capture/Sources/JustSnapCaptureUI", [by_name("JustSnapCapture")]),
     ]
 
@@ -54,6 +61,20 @@ class CaptureModuleTests(unittest.TestCase):
         result = self.run_script(targets)
         self.assertEqual(result.returncode, 1)
         self.assertIn("JustSnapCapture depends on product Sparkle", result.stderr)
+
+    def test_module_target_linking_a_library_or_passing_unsafe_flags_fails(self):
+        cases = [
+            (setting("linker", "linkedLibrary", "z"), "JustSnapCapture links linkedLibrary z"),
+            (setting("linker", "unsafeFlags", ["-F/opt/Frameworks"]), "JustSnapCapture passes unsafe flags"),
+            (setting("swift", "unsafeFlags", ["-Xfrontend", "x"]), "JustSnapCapture passes unsafe flags"),
+        ]
+        for added, message in cases:
+            with self.subTest(setting=added):
+                targets = clean_targets()
+                targets[1]["settings"].append(added)
+                result = self.run_script(targets)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(message, result.stderr)
 
 
 if __name__ == "__main__":
