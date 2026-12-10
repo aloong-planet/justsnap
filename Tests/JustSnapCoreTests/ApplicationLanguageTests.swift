@@ -22,6 +22,20 @@ struct ApplicationLanguageTests {
         )
     }
 
+    // ADR-0003: when no listed system language is supported, the interface falls back to English.
+    @Test(
+        "System strategy falls back to English when no listed language is supported",
+        arguments: [["fr-FR", "zh-Hant-TW"], []]
+    )
+    func systemStrategyFallsBackToEnglish(preferredLanguages: [String]) {
+        #expect(
+            ApplicationLanguageResolver().resolve(
+                preference: .system,
+                preferredLanguages: preferredLanguages
+            ) == .english
+        )
+    }
+
     @Test("Manual strategy remains independent from region and system order")
     func manualStrategyWins() {
         let resolver = ApplicationLanguageResolver()
