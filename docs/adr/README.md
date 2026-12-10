@@ -8,7 +8,7 @@ This directory records JustSnap's architecture decisions.
 - **Sections**: every entry has Context (the problem and its constraints, at most 3 sentences), Options (one numbered item per option, the chosen one in bold, at most 2 sentences each), Decision (the rule in force, in the active voice), Consequences (`Positive:`, `Negative:` and `Neutral:` items, at most 2 sentences each, every kind present) and Sources (pointers to evidence, and the key numbers with their conditions).
 - **Never written in an entry**: how the rule came about; how it was verified or rolled out; one-off costs already paid; how code implements it, or interface details; how a measurement was taken; line numbers or lists of places; restatements of other ADRs, specs or skills; options about how to record the decision.
 - **Length**: at most 5,000 characters per entry, title and status line excluded.
-- **Status**: `Proposed` while the evidence is not closed; `Accepted (YYYY-MM-DD)` once it is, dated with the day the user confirmed the decision in force.
+- **Status**: `Accepted (YYYY-MM-DD)` only, dated with the day the user confirmed the decision in force. A decision the user has not confirmed is not written. A direction whose evidence is not closed is accepted too, and each missing piece of evidence is a `Negative:` consequence.
 - **Changes**: an entry states only the decision in force and is edited in place. A change to what it chose, rejected or accepted needs the user's confirmation first; the abandoned way becomes a rejected option with its reason. A new decision that makes a sentence of an entry's Decision untrue changes that entry; only a decision no entry covers opens a new one.
 - **Retiring a number**: an entry merged into another, or withdrawn, is deleted; every reference to it points to the entry it merged into, or is removed; and its number is listed under Retired numbers. Numbers are never reused.
 
@@ -38,3 +38,4 @@ Entries first written before the product was renamed to JustSnap keep its former
 | [0018](0018-merge-prs-without-executable-changes-once-ci-passes.md) | Merge PRs without executable changes once CI passes | Accepted (2026-11-17) |
 | [0019](0019-show-paste-results-in-a-floating-result-box.md) | Show paste results in a floating result box | Proposed |
 | [0020](0020-serve-releases-from-the-download-host.md) | Serve formal releases and the Sparkle appcast from the download host | Accepted (2026-11-21) |
+| [0021](0021-keep-the-capture-module-independent.md) | Keep the capture module independent of the rest of the app | Accepted (2026-12-10) |

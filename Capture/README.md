@@ -19,7 +19,7 @@ What it does:
 | `Sources/JustSnapCapture` | engine, no AppKit | freeze (`CaptureFreezeCoordinator`, `ScreenCaptureKitFrozenDisplayCapturer`), selection and crop (`CaptureSelectionSession`, `SRGBPNGCropper`, `encodeSRGBPNG`), snap regions (`CaptureSnapRegionResolver`), coordinates (`CaptureCoordinateMapper`), screen recording permission (`CoreGraphicsScreenCapturePermissionChecker`, `ScreenCapturePermissionCoordinator`, `UserDefaultsPermissionRequestHistoryStore`) |
 | `Sources/JustSnapCaptureUI` | AppKit | `CaptureFlow` (the whole capture, start to confirmed selection), the overlay (`FrozenCaptureOverlayController`), the window list (`CoreGraphicsCaptureWindowListing`) and the display monitor (`CaptureDisplayMonitor`) |
 | `Tests/JustSnapCaptureTests`, `Tests/JustSnapCaptureUITests` | Swift Testing | the module's tests; the UI tests open real windows |
-| `Tests/JustSnapCaptureTestSupport` | test-only | `.keyboardExclusive`, a test trait for tests of different targets that take the keyboard (see Tests) |
+| `Tests/JustSnapCaptureTestSupport` | test-only | `.keyboardExclusive`, a test trait that keeps tests taking the keyboard from overlapping, also across test targets (see Tests) |
 | `Example` | executable | the smallest integration: start a capture, write the selection to a PNG file |
 
 The `JustSnap` prefix of the module names is only this repository's convention; the type names carry no prefix. Copy the two source folders into one or two targets of your own, under any name, and change the `import` lines to match.
@@ -63,9 +63,13 @@ let result = await flow.start(handlers: CaptureFlow.Handlers(
 
 - `.permissionRequired`: show your permission guidance.
 - `.failed`: tell the user the capture failed.
-- `.declined` and `.superseded`: what your own `canCommit` or `end()` asked for.
+- `.declined`: your own `canCommit` said no.
 
-In each of these cases a capture that was already on screen is shown again unchanged.
+In these three cases a capture that was already on screen is shown again unchanged.
+
+- `.superseded`: `end()` was called while the displays were freezing. It closed everything, the capture that was on screen included, so nothing is shown.
+
+A committed capture starts without a selection: `confirmedSelection` and `currentSelectionPNG()` are `nil` until the user selects on it.
 
 The hooks of `start` let the host app join the capture without the flow knowing about it:
 
@@ -89,4 +93,4 @@ The module has no user-visible text and no toolbar. What a selection is used for
 
 The UI tests open real windows: run them without touching the Mac and with a hard timeout.
 
-Swift Testing runs suites in parallel, even across test targets. A test that suspends and then reads which window has the keyboard can therefore see a window another test made key in the meantime. Mark every suite whose tests take the keyboard with `.keyboardExclusive` from `JustSnapCaptureTestSupport`, so that no two of them run at the same time. `.serialized` only orders the tests of one suite.
+Swift Testing runs suites in parallel, even across test targets. A test that suspends and then reads which window has the keyboard can therefore see a window another test made key in the meantime. Mark every suite whose tests take the keyboard with `.keyboardExclusive` from `JustSnapCaptureTestSupport`, so that no two of them run at the same time; marked suites may be nested. `.serialized` only orders the tests of one suite.
