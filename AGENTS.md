@@ -2,15 +2,15 @@
 
 ### Issue tracker
 
-本仓库使用本地文件管理票。见 `docs/agents/issue-tracker.md`。
+Tickets are local files in this repository. See `docs/agents/issue-tracker.md`.
 
-### 文档布局
+### Documentation layout
 
-本仓库采用单上下文文档布局。见 `docs/agents/docs-layout.md`。
+This repository uses a single-context documentation layout. See `docs/agents/docs-layout.md`.
 
-### 项目能力
+### Project capabilities
 
-Project facts that apply across skills are in `capabilities.toml` at the repository root.
+@capabilities.toml
 
 ## PR 与合并
 
