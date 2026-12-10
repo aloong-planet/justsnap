@@ -12,14 +12,16 @@ public struct KeyboardExclusive: SuiteTrait, TestTrait, TestScoping {
         testCase: Test.Case?,
         performing function: @Sendable () async throws -> Void
     ) async throws {
-        // A suite's own scope would hold the lock while its tests wait for it.
-        guard testCase != nil else {
+        // A suite's own scope would hold the lock while its tests wait for it. A test marked more than once
+        // (a marked suite inside another, or a marked test in a marked suite) already holds it in the
+        // outer scope.
+        guard testCase != nil, !KeyboardLock.isHeld else {
             try await function()
             return
         }
         await KeyboardLock.shared.acquire()
         do {
-            try await function()
+            try await KeyboardLock.$isHeld.withValue(true, operation: function)
         } catch {
             await KeyboardLock.shared.release()
             throw error
@@ -35,6 +37,8 @@ extension Trait where Self == KeyboardExclusive {
 
 private actor KeyboardLock {
     static let shared = KeyboardLock()
+    /// Whether the current test already holds the lock.
+    @TaskLocal static var isHeld = false
     private var held = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
 

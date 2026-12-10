@@ -73,6 +73,11 @@ let package = Package(
             path: "Capture/Tests/JustSnapCaptureTestSupport"
         ),
         .testTarget(
+            name: "JustSnapCaptureTestSupportTests",
+            dependencies: ["JustSnapCaptureTestSupport"],
+            path: "Capture/Tests/JustSnapCaptureTestSupportTests"
+        ),
+        .testTarget(
             name: "JustSnapCaptureTests",
             dependencies: ["JustSnapCapture"],
             path: "Capture/Tests/JustSnapCaptureTests"
