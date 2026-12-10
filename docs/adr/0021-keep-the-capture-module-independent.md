@@ -24,6 +24,7 @@ We adopt **option 1**. Nothing in `Capture/` imports another JustSnap module, an
 - Positive: a porter copies one folder and changes the import lines; the example program is compiled on every build, so the integration it shows cannot rot unnoticed.
 - Positive: the module importing or declaring anything of the app, a package product or a library outside the frameworks fails the local gate, not a review.
 - Negative: the flow's hooks are shaped by what JustSnap needs (`canCommit`, `onCommitted`); another host gets them whether it needs them or not.
+- Negative: the gate takes any framework a target links for an Apple one; one outside the SDK still needs a search path, which the gate refuses as unsafe flags, or a binary target inside `Capture/`, which only a review catches.
 - Negative: `.keyboardExclusive` only works for suites that carry it; a new keyboard-taking suite without it can flake again, and nothing reports the omission.
 - Neutral: the module keeps the `JustSnap` target prefix; a porter renames the targets.
 

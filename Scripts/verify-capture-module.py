@@ -14,6 +14,7 @@ Without --manifest it reads `swift package dump-package` of the current director
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 
@@ -24,7 +25,7 @@ def violations(manifest):
     module = {
         target["name"]
         for target in manifest["targets"]
-        if (target.get("path") or "").startswith(MODULE_PREFIX)
+        if os.path.normpath(target.get("path") or "").startswith(MODULE_PREFIX)
     }
     found = []
     for target in manifest["targets"]:
@@ -61,7 +62,7 @@ def main():
         print(line, file=sys.stderr)
     if found:
         return 1
-    print("Capture/ depends only on itself and Apple frameworks.")
+    print("Capture/ declares nothing outside itself, links frameworks only and passes no unsafe flags.")
     return 0
 
 

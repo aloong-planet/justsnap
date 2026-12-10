@@ -55,6 +55,14 @@ class CaptureModuleTests(unittest.TestCase):
                 self.assertIn("JustSnapCaptureUI depends on", result.stderr)
                 self.assertIn("JustSnapCore", result.stderr)
 
+    def test_module_target_whose_path_starts_with_a_dot_segment_is_checked(self):
+        targets = clean_targets()
+        targets[2]["path"] = "./Capture/Sources/JustSnapCaptureUI"
+        targets[2]["dependencies"].append(by_name("JustSnapCore"))
+        result = self.run_script(targets)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("JustSnapCaptureUI depends on byName JustSnapCore", result.stderr)
+
     def test_module_target_depending_on_a_package_product_fails(self):
         targets = clean_targets()
         targets[1]["dependencies"].append({"product": ["Sparkle", "Sparkle", None, None]})
