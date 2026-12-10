@@ -30,7 +30,7 @@ The `JustSnap` prefix of the module names is only this repository's convention; 
 - Swift 6 language mode (the code is written for strict concurrency).
 - Frameworks: ScreenCaptureKit, CoreGraphics, CoreVideo, ImageIO, UniformTypeIdentifiers, AppKit, QuartzCore.
 - The Screen Recording permission. Add `NSScreenCaptureUsageDescription` to the app's `Info.plist`. No entitlement is needed for capture, and it works in an App Sandbox. Reading the window list for snap regions needs no permission.
-- macOS only lets the app capture after a restart once the permission is granted. `ScreenCapturePermissionCoordinator` walks through this: request once, then open System Settings, then ask for a restart. Its states are in `ScreenCapturePermissionReadiness`.
+- macOS only lets the app capture after a restart once the permission is granted. `ScreenCapturePermissionCoordinator` walks through this: its first action requests the permission, once, and asks for a restart when the user allows it; after a refusal, each action opens System Settings. Its states are in `ScreenCapturePermissionReadiness`.
 
 ## Using it
 
