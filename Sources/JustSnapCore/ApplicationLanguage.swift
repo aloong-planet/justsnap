@@ -24,8 +24,9 @@ public struct ApplicationLanguageResolver: Sendable {
         case .simplifiedChinese:
             return .simplifiedChinese
         case .system:
+            // No supported language in the system list: English (ADR-0003).
             return preferredLanguages.lazy.compactMap(resolveSystemLanguage).first
-                ?? .simplifiedChinese
+                ?? .english
         }
     }
 
