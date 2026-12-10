@@ -12,7 +12,7 @@ This directory records JustSnap's architecture decisions.
 - **Changes**: an entry states only the decision in force and is edited in place. A change to what it chose, rejected or accepted needs the user's confirmation first; the abandoned way becomes a rejected option with its reason. A new decision that makes a sentence of an entry's Decision untrue changes that entry; only a decision no entry covers opens a new one.
 - **Retiring a number**: an entry merged into another, or withdrawn, is deleted; every reference to it points to the entry it merged into, or is removed; and its number is listed under Retired numbers. Numbers are never reused.
 
-Entries written under earlier rules keep their form until a change touches what they state.
+Entries written under earlier rules, `Proposed` ones included, keep their form until a change touches what they state.
 
 Entries first written before the product was renamed to JustSnap keep its former name, VLMSnapper, until a change touches them.
 
