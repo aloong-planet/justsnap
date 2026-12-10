@@ -54,7 +54,7 @@ desktop_cases_needed() {
     [[ "$result" -ne 10 ]]
 }
 # The import check fails a target that imports a module it does not declare, and the capture-module stage
-# fails a target in Capture/ that declares or links anything but Capture/ targets and frameworks, or passes
+# fails a target in Capture/ that declares or links anything but Capture/ targets and SDK frameworks, or passes
 # unsafe flags: together they keep Capture/ free of the rest of JustSnap (ADR-0021).
 run_stage strict-build swift build --explicit-target-dependency-import-check error \
     -Xswiftc -warnings-as-errors -Xcc -Wall -Xcc -Wextra -Xcc -Werror

@@ -33,12 +33,19 @@ def clean_targets():
 
 
 class CaptureModuleTests(unittest.TestCase):
+    def setUp(self):
+        # An SDK with only the framework the clean manifest links.
+        directory = tempfile.TemporaryDirectory(prefix="justsnap-capture-module-")
+        self.addCleanup(directory.cleanup)
+        self.sdk = Path(directory.name)
+        (self.sdk / "System/Library/Frameworks/ScreenCaptureKit.framework").mkdir(parents=True)
+
     def run_script(self, targets):
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as file:
-            json.dump({"name": "JustSnap", "dependencies": [], "targets": targets}, file)
-        self.addCleanup(Path(file.name).unlink)
+        manifest = self.sdk / "manifest.json"
+        manifest.write_text(json.dumps({"name": "JustSnap", "dependencies": [], "targets": targets}))
         return subprocess.run(
-            [sys.executable, str(SCRIPT), "--manifest", file.name], capture_output=True, text=True
+            [sys.executable, str(SCRIPT), "--manifest", str(manifest), "--sdk", str(self.sdk)],
+            capture_output=True, text=True,
         )
 
     def test_module_depending_on_itself_passes_while_the_app_depends_on_it(self):
@@ -55,13 +62,22 @@ class CaptureModuleTests(unittest.TestCase):
                 self.assertIn("JustSnapCaptureUI depends on", result.stderr)
                 self.assertIn("JustSnapCore", result.stderr)
 
-    def test_module_target_whose_path_starts_with_a_dot_segment_is_checked(self):
+    def test_module_target_is_checked_whatever_form_its_path_takes(self):
+        for path in ("./Capture/Sources/JustSnapCaptureUI", "capture/Sources/JustSnapCaptureUI", "Capture"):
+            with self.subTest(path=path):
+                targets = clean_targets()
+                targets[2]["path"] = path
+                targets[2]["dependencies"].append(by_name("JustSnapCore"))
+                result = self.run_script(targets)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("JustSnapCaptureUI depends on byName JustSnapCore", result.stderr)
+
+    def test_module_target_linking_a_framework_outside_the_sdk_fails(self):
         targets = clean_targets()
-        targets[2]["path"] = "./Capture/Sources/JustSnapCaptureUI"
-        targets[2]["dependencies"].append(by_name("JustSnapCore"))
+        targets[1]["settings"].append(setting("linker", "linkedFramework", "Python"))
         result = self.run_script(targets)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("JustSnapCaptureUI depends on byName JustSnapCore", result.stderr)
+        self.assertIn("JustSnapCapture links framework Python, which is not in the macOS SDK", result.stderr)
 
     def test_module_target_depending_on_a_package_product_fails(self):
         targets = clean_targets()

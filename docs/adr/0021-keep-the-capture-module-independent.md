@@ -17,14 +17,14 @@ Another macOS app should be able to add region capture at the lowest cost by tak
 
 ## Decision
 
-We adopt **option 1**. Nothing in `Capture/` imports another JustSnap module, and the host app joins a capture only through the hooks of the capture flow. Text the user sees, the toolbar, what a selection is used for, onboarding and alerts stay in the host. The local gate checks that every target imports only the modules it declares, and that no target in `Capture/` declares a dependency outside it, links anything but a framework, or passes unsafe flags. Test suites of different test targets that take the keyboard share the `.keyboardExclusive` trait from `Capture/Tests`, because a suite of another test target cannot be their parent.
+We adopt **option 1**. Nothing in `Capture/` imports another JustSnap module, and the host app joins a capture only through the hooks of the capture flow. Text the user sees, the toolbar, what a selection is used for, onboarding and alerts stay in the host. The local gate checks that every target imports only the modules it declares, and that no target in `Capture/` declares a dependency outside it, links anything but a framework of the macOS SDK, or passes unsafe flags. Test suites of different test targets that take the keyboard share the `.keyboardExclusive` trait from `Capture/Tests`, because a suite of another test target cannot be their parent.
 
 ## Consequences
 
 - Positive: a porter copies one folder and changes the import lines; the example program is compiled on every build, so the integration it shows cannot rot unnoticed.
-- Positive: the module importing or declaring anything of the app, a package product or a library outside the frameworks fails the local gate, not a review.
+- Positive: the module importing or declaring anything of the app, a package product, a library or a framework outside the SDK in the manifest fails the local gate, not a review.
 - Negative: the flow's hooks are shaped by what JustSnap needs (`canCommit`, `onCommitted`); another host gets them whether it needs them or not.
-- Negative: the gate takes any framework a target links for an Apple one; one outside the SDK that sits in a default search directory such as `/Library/Frameworks`, or a binary target inside `Capture/`, passes it and only a review catches it, while one that needs a search path flag fails the gate as unsafe flags.
+- Negative: the gate reads the manifest, not the sources: a framework outside the SDK that a source file imports from a default search directory such as `/Library/Frameworks` without linking it in the manifest, or a binary target inside `Capture/`, passes it, and only a review catches either.
 - Negative: `.keyboardExclusive` only works for suites that carry it; a new keyboard-taking suite without it can flake again, and nothing reports the omission.
 - Neutral: the module keeps the `JustSnap` target prefix; a porter renames the targets.
 
