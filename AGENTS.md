@@ -20,9 +20,9 @@ This repository uses a single-context documentation layout. See `docs/agents/doc
 
 The decisions in this section and their reasons are in ADR-0003.
 
-- The UI languages are Simplified Chinese (the source language) and English; the product UI does not promise RTL mirroring. Runtime values, log fields and persisted enums use language-independent English identifiers.
+- The UI languages are Simplified Chinese (the source language) and English; the product UI does not promise RTL mirroring, but result content must render bidirectional text correctly. Runtime values, log fields and persisted enums use language-independent English identifiers.
 - The language preference uses the stable values `system`, `zh-Hans` and `en`; the actual language is resolved before the first frame, and the result of resolving "follow the system" is not persisted.
-- Date, number, measurement and currency formats follow the user's region settings independently. Result content must still render bidirectional text correctly.
+- Date, time and number formats must follow the user's region settings, independently of the UI language.
 
 ## Working language
 
