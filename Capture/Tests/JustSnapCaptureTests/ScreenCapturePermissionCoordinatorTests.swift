@@ -1,5 +1,5 @@
 import Testing
-@testable import JustSnapCore
+@testable import JustSnapCapture
 
 @Suite("Screen capture permission coordinator")
 struct ScreenCapturePermissionCoordinatorTests {

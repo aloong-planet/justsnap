@@ -18,7 +18,7 @@ It sends sixteen files under `apps/justsnap/public/` of the website repository: 
 
 It needs `git`, `gh` logged in with access to the website repository, `sips` (so it runs on macOS), and, to render the screenshots, the Swift toolchain. It reads `JUSTSNAP_SCRATCH_PATH` and `DEVELOPER_DIR` as the release script does.
 
-Everything the assets are made from must be committed, because the pull request names this repository's HEAD as their source: `Distribution/AppIcon.svg` always, and when the command renders the screenshots itself also `Sources/`, `JustSnap/`, `Package.swift` and `Package.resolved`. Uncommitted changes there stop the run before anything is built or cloned.
+Everything the assets are made from must be committed, because the pull request names this repository's HEAD as their source: `Distribution/AppIcon.svg` always, and when the command renders the screenshots itself also `Sources/`, `JustSnap/`, `Capture/`, `Package.swift` and `Package.resolved`. Uncommitted changes there stop the run before anything is built or cloned.
 
 ## The screenshots
 

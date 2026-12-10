@@ -1,5 +1,5 @@
 import Testing
-@testable import JustSnapCore
+@testable import JustSnapCapture
 
 @Suite("Capture coordinate mapper")
 struct CaptureCoordinateMapperTests {

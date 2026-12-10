@@ -36,7 +36,7 @@ Project facts that apply across skills are in `capabilities.toml` at the reposit
 - 本地只跑本次改动涉及的测试用例；全量在发布前的 `--desktop` 回归里跑；不依赖 GitHub CI 的结果。
 - 发布门禁必须在这台 Mac 上跑，不依赖 GitHub 的 runner；`capabilities.toml` 写的仍是 GitHub workflow 时，先改成本地命令再发版。
 - `@MainActor` 测试里，按钮按下后的否定读取必须排在按钮动作的任务执行之后（docs/postmortems/result-box-test-reads.md）。
-- `@MainActor` 测试挂起后读键盘窗口时，会取得键盘窗口的测试必须与它在同一个串行 suite 下（docs/postmortems/result-box-test-reads.md）。
+- `@MainActor` 测试挂起后读键盘窗口时，会取得键盘窗口的测试必须与它在同一个串行 suite 下，或两边的 suite 都带 `.keyboardExclusive`（定义在 `Capture/Tests/JustSnapCaptureTestSupport`）；两者不在同一个测试 target 时只能用 `.keyboardExclusive`（docs/postmortems/result-box-test-reads.md，ADR-0021）。
 - 原生窗口测试的几何前提不得依赖本机屏幕尺寸，CI 的显示器是 1024×768（docs/postmortems/result-box-test-reads.md）。
 - 运行原生窗口测试时不要操作这台电脑或锁屏（docs/postmortems/result-box-test-reads.md）。
 - `swift test` 运行的测试不得打开真实菜单，弹出按钮的菜单也算；要打开真实菜单的，只能放进限时退出的独立进程（docs/postmortems/native-test-menu-keyboard-focus.md）。

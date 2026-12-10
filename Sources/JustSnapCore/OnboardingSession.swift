@@ -1,9 +1,4 @@
-public enum ScreenCapturePermissionReadiness: Equatable, Sendable {
-    case notRequested
-    case unavailable
-    case restartRequired
-    case ready
-}
+import JustSnapCapture
 
 public enum ProviderReadiness: Equatable, Sendable {
     case missing

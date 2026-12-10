@@ -1,11 +1,13 @@
 import AppKit
 import CoreGraphics
-import JustSnapCore
+import JustSnapCapture
 
 /// Reads the on-screen window list once per capture for snap regions (ADR-0014). Window
 /// bounds need no extra permission; window names are not read.
-struct CoreGraphicsCaptureWindowListing: CaptureWindowListing {
-    func captureWindowSnapshot() async -> CaptureWindowSnapshot? {
+public struct CoreGraphicsCaptureWindowListing: CaptureWindowListing {
+    public init() {}
+
+    public func captureWindowSnapshot() async -> CaptureWindowSnapshot? {
         // Listing takes tens of milliseconds; keep it off the main thread so the overlay is not delayed.
         await Task.detached(priority: .userInitiated) {
             guard let list = CGWindowListCopyWindowInfo(

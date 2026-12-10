@@ -1,6 +1,6 @@
 import AppKit
 import QuartzCore
-import JustSnapCore
+import JustSnapCapture
 
 /// Selection overlays shown in two phases: a pending overlay covers every
 /// display as soon as a capture starts, and `commit` shows each display's frozen

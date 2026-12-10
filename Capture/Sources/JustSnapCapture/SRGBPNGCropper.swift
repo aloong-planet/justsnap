@@ -44,7 +44,7 @@ public struct SRGBPNGCropper: CaptureImageCropping {
 
 /// Draws an image into an 8-bit sRGB bitmap with its alpha and encodes it as PNG,
 /// keeping its pixel dimensions.
-func encodeSRGBPNG(_ image: CGImage) throws -> Data {
+public func encodeSRGBPNG(_ image: CGImage) throws -> Data {
     guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
           let context = CGContext(
               data: nil,

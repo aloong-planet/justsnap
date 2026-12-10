@@ -4,6 +4,8 @@ import Testing
 import JustSnapCore
 import JustSnapUI
 @testable import JustSnapApp
+import JustSnapCapture
+import JustSnapCaptureUI
 
 // The fixture the application tests run the real application in, and the doubles for its external boundaries.
 

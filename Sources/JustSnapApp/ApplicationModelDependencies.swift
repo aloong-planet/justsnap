@@ -2,6 +2,8 @@ import AppKit
 import JustSnapCore
 import JustSnapSparkle
 import JustSnapUI
+import JustSnapCapture
+import JustSnapCaptureUI
 
 /// External effects required by the application model. Isolated callers must
 /// supply every adapter; there is no partial override that falls back to live IO.

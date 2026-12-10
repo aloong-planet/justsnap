@@ -4,6 +4,8 @@ import SwiftUI
 import JustSnapCore
 import JustSnapSparkle
 import JustSnapUI
+import JustSnapCapture
+import JustSnapCaptureUI
 
 @MainActor
 final class JustSnapApplicationModel: ObservableObject {
@@ -77,22 +79,12 @@ final class JustSnapApplicationModel: ObservableObject {
     private let retentionSettingsSession: RetentionSettingsSession
     private let cleanupScheduler: AutomaticHistoryCleanupScheduler
     private let operationGate = ActiveOperationGate()
-    private let captureCoordinator: CaptureFreezeCoordinator
-    /// The display of the selection the toolbar belongs to; a change to it ends the capture (v1-core::REQ-007/AC-07).
-    private var confirmedSelectionDisplayID: UInt32?
-    /// The latest crop of the confirmed selection and the crop still running after an adjustment;
-    /// toolbar actions wait for that crop so they never use the selection before it was adjusted.
-    private var confirmedSelectionPNG: Data?
-    private var selectionCropTask: Task<Void, Never>?
-    /// Selections are cropped one after another: the session takes no new selection while it crops,
-    /// so a release during a crop waits for it, and only the newest selection's crop is kept.
-    private var selectionCount = 0
+    /// The capture from the pending overlay to the confirmed selection (ADR-0021). Its confirmed selection is
+    /// the one the toolbar belongs to; a change to that display ends the capture (v1-core::REQ-007/AC-07).
+    private let captureFlow: CaptureFlow
     /// Set while a toolbar action handles a click, so a second click (a double click) is ignored.
     private var captureActionInProgress = false
-    private let captureOverlayController = FrozenCaptureOverlayController()
     private let captureToolbarController = CaptureToolbarPanelController()
-    private var captureSelectionSession: CaptureSelectionSession?
-    private var captureDisplayGeometries: [UInt32: CaptureDisplayGeometry] = [:]
     private var captureRequest: CaptureRequest?
     private var activeCaptureGeneration: UUID?
     private var captureLease: UUID?
@@ -222,10 +214,14 @@ final class JustSnapApplicationModel: ObservableObject {
             cleanup: cleanupCoordinator
         )
         cleanupScheduler = AutomaticHistoryCleanupScheduler(cleanup: cleanupCoordinator)
-        captureCoordinator = CaptureFreezeCoordinator(
-            permissionChecker: dependencies.permissionChecker,
-            capturer: dependencies.frozenDisplayCapturer,
-            cropper: SRGBPNGCropper()
+        captureFlow = CaptureFlow(
+            freezer: CaptureFreezeCoordinator(
+                permissionChecker: dependencies.permissionChecker,
+                capturer: dependencies.frozenDisplayCapturer,
+                cropper: SRGBPNGCropper()
+            ),
+            windowListing: dependencies.windowListing,
+            displayMonitor: dependencies.displayMonitor
         )
         retention = HistoryRetentionPeriod(
             rawValue: defaults.integer(forKey: "historyRetentionDays")
@@ -1247,111 +1243,73 @@ final class JustSnapApplicationModel: ObservableObject {
     }
 
     private func beginCapture(request: CaptureRequest) async -> Bool {
-        // Cover the displays now; the freeze below excludes JustSnap windows.
-        if captureOverlayController.presentPending(
+        let generation = request.generation
+        let handlers = CaptureFlow.Handlers(
             onSelection: { [weak self] selection in
-                guard let self else { return }
-                let previous = selectionCropTask
-                selectionCount += 1
-                let number = selectionCount
-                selectionCropTask = Task {
-                    await previous?.value
-                    await self.finishSelection(
-                        selection,
-                        number: number,
-                        generation: request.generation
-                    )
-                }
-            },
-            onCancel: { [weak self] in
-                Task { await self?.requestCaptureExit(generation: request.generation) }
+                guard let self, activeCaptureGeneration == generation else { return }
+                confirmedSelectionFrame = selection.screenFrame
+                confirmedSelectionScreen = selection.screen
+                showCaptureToolbar(selectionFrame: selection.screenFrame, screen: selection.screen)
             },
             onSelectionChanging: { [weak self] frame, screen in
                 // The toolbar follows an adjusted selection and hides when a new one starts.
-                guard let self, activeCaptureGeneration == request.generation else { return }
+                guard let self, activeCaptureGeneration == generation else { return }
                 if let frame {
                     captureToolbarController.reposition(below: frame, on: screen)
                 } else {
                     captureToolbarController.hide()
                 }
+            },
+            onEscape: { [weak self] in
+                Task { await self?.requestCaptureExit(generation: generation) }
+            },
+            onDisplaysLost: { [weak self] in
+                await self?.endCaptureAfterDisplayLoss(generation: generation)
+            },
+            onSelectionFailed: { [weak self] in
+                await self?.cancelCapture(generation: generation)
             }
-        ) {
-            captureToolbarController.suspend()
-            resultBoxController.suspend()
-            attachSnapRegions(for: request)
-        }
-        let result = await captureCoordinator.startCapture()
-        guard captureRequest?.generation == request.generation else {
-            // The cancellation that cleared this request withdrew its overlay.
-            if case let .ready(session, _, _) = result {
-                await session.cancel()
-            }
-            return false
-        }
-        switch result {
-        case let .ready(session, frozenDisplays, _):
-            // Revalidate the frozen frames before showing them.
-            let geometries = dependencies.displayMonitor.currentGeometries()
-            let invalidated = await session.applyCurrentDisplayGeometries(geometries)
-            let validDisplays = frozenDisplays.filter { !invalidated.contains($0.geometry.displayID) }
-            guard captureRequestCanCommit(request) else {
-                // Whoever cleared this request already withdrew its overlay and
-                // restored its workspace; a newer request may own both again.
-                let ownsRequest = captureRequest?.generation == request.generation
-                if ownsRequest {
-                    captureRequest = nil
-                    withdrawPendingCapture()
-                }
-                await session.cancel()
-                if ownsRequest {
-                    await request.workspaceToRetire?.restoreAfterCaptureFailure()
-                }
-                return false
-            }
-            let replacementPresented = captureOverlayController.commit(
-                displays: validDisplays
-            )
-            guard replacementPresented else {
+        )
+        let result = await captureFlow.start(
+            handlers: handlers,
+            onPresented: {
+                captureToolbarController.suspend()
+                resultBoxController.suspend()
+            },
+            canCommit: { captureRequestCanCommit(request) },
+            onCommitted: {
+                activeCaptureGeneration = generation
                 captureRequest = nil
-                withdrawPendingCapture()
-                await session.cancel()
-                await request.workspaceToRetire?.restoreAfterCaptureFailure()
-                await releaseFailedCaptureIfNeeded(request)
-                showCaptureFailure()
-                return false
+                captureToolbarController.hide()
+                if let workspaceToRetire = request.workspaceToRetire,
+                   workspaceSession === workspaceToRetire {
+                    resetResultSurfaces()
+                }
+                onRetireCaptureSources?()
             }
-            let retiredSelectionSession = captureSelectionSession
-            captureSelectionSession = session
-            captureDisplayGeometries = Dictionary(uniqueKeysWithValues: validDisplays
-                .filter { captureOverlayController.presentedDisplayIDs.contains($0.geometry.displayID) }
-                .map { ($0.geometry.displayID, $0.geometry) })
-            activeCaptureGeneration = request.generation
-            dependencies.displayMonitor.start { [weak self] geometries in
-                self?.captureDisplaysChanged(geometries)
-            }
-            // Registration follows an actor hop. Read again while subscribed,
-            // before yielding, so a change in that gap cannot leave a stale overlay.
-            captureDisplaysChanged(dependencies.displayMonitor.currentGeometries())
-            captureRequest = nil
-            captureToolbarController.hide()
-            if let workspaceToRetire = request.workspaceToRetire,
-               workspaceSession === workspaceToRetire {
-                resetResultSurfaces()
-            }
-            onRetireCaptureSources?()
+        )
+        switch result {
+        case .committed:
             await pasteController.closeForCapture()
-            await retiredSelectionSession?.cancel()
             return true
+        case .superseded, .alreadyStarting:
+            // Whoever ended this start already withdrew its overlay and restored its workspace.
+            return false
+        case .declined:
+            // A newer request may own the workspace again.
+            captureRequest = nil
+            resumeCaptureSurfaces()
+            await request.workspaceToRetire?.restoreAfterCaptureFailure()
         case .permissionRequired:
             captureRequest = nil
-            withdrawPendingCapture()
+            resumeCaptureSurfaces()
             await request.workspaceToRetire?.restoreAfterCaptureFailure()
             permission = .unavailable
             publish()
             onShowOnboarding?()
-        case .allDisplaysFailed:
+        case .failed:
             captureRequest = nil
-            withdrawPendingCapture()
+            resumeCaptureSurfaces()
             await request.workspaceToRetire?.restoreAfterCaptureFailure()
             await releaseFailedCaptureIfNeeded(request)
             showCaptureFailure()
@@ -1359,9 +1317,9 @@ final class JustSnapApplicationModel: ObservableObject {
         return false
     }
 
-    /// A capture that cannot commit leaves the previous selection exactly as it was.
-    private func withdrawPendingCapture() {
-        captureOverlayController.rollback()
+    /// A capture that cannot commit leaves the previous selection exactly as it was; the flow already
+    /// showed its overlay again.
+    private func resumeCaptureSurfaces() {
         resultBoxController.resume()
         captureToolbarController.resume()
     }
@@ -1373,7 +1331,7 @@ final class JustSnapApplicationModel: ObservableObject {
         if let activeCaptureGeneration {
             await cancelCapture(generation: activeCaptureGeneration)
         } else {
-            captureOverlayController.close()
+            await captureFlow.end()
         }
         await request.workspaceToRetire?.restoreAfterCaptureFailure()
     }
@@ -1417,98 +1375,10 @@ final class JustSnapApplicationModel: ObservableObject {
         Task {
             // A retained overlay's toolbar takes no action while the alert is shown over it.
             captureActionInProgress = true
-            let response = await captureOverlayController.presentAlert(alert)
+            let response = await captureFlow.presentAlert(alert)
             captureActionInProgress = false
             if response == .alertFirstButtonReturn {
                 capture()
-            }
-        }
-    }
-
-    /// Reads the window list alongside the freeze and hands it to this request's overlay only
-    /// while that overlay is the newest: pending for this request, or committed with no newer
-    /// request pending (v1-core::REQ-006).
-    private func attachSnapRegions(for request: CaptureRequest) {
-        let listing = dependencies.windowListing
-        Task { [weak self] in
-            let snapshot = await listing.captureWindowSnapshot()
-            guard let self else { return }
-            let ownsNewestOverlay = self.captureRequest.map { $0.generation == request.generation }
-                ?? (self.activeCaptureGeneration == request.generation)
-            guard ownsNewestOverlay else { return }
-            self.captureOverlayController.attachSnapRegions(snapshot.map {
-                CaptureSnapRegionResolver(
-                    snapshot: $0,
-                    excludedProcessID: ProcessInfo.processInfo.processIdentifier
-                )
-            })
-        }
-    }
-
-    private func finishSelection(
-        _ selection: FrozenCaptureOverlayController.Selection,
-        number: Int,
-        generation: UUID
-    ) async {
-        guard activeCaptureGeneration == generation,
-              let captureSelectionSession,
-              captureDisplayGeometries[selection.displayID] != nil else { return }
-        let geometries = dependencies.displayMonitor.currentGeometries()
-        captureDisplaysChanged(geometries)
-        guard let currentGeometry = captureDisplayGeometries[selection.displayID] else { return }
-        do {
-            try await captureSelectionSession.beginSelection(
-                on: selection.displayID,
-                at: selection.start
-            )
-            try await captureSelectionSession.updateSelection(to: selection.end)
-            let selected = try await captureSelectionSession.finishSelection(
-                currentGeometry: currentGeometry
-            )
-            guard activeCaptureGeneration == generation,
-                  self.captureSelectionSession === captureSelectionSession,
-                  captureDisplayGeometries[selection.displayID] != nil,
-                  selectionCount == number else { return }
-            // Displays stay monitored: the selection can still be adjusted until an action starts.
-            confirmedSelectionDisplayID = selection.displayID
-            confirmedSelectionPNG = selected.originalPNG
-            confirmedSelectionFrame = selection.screenFrame
-            confirmedSelectionScreen = selection.screen
-            showCaptureToolbar(
-                selectionFrame: selection.screenFrame,
-                screen: selection.screen
-            )
-        } catch CaptureSelectionError.selectionTooSmall {
-            return
-        } catch let error as CaptureSelectionError
-            where error == .displayUnavailable || error == .displayGeometryChanged || error == .inactiveSession {
-            // A display notification or a replacement may have retired this drag.
-            // The remaining displays and newer capture belong to their own session.
-            return
-        } catch {
-            await cancelCapture(generation: generation)
-        }
-    }
-
-    private func captureDisplaysChanged(_ geometries: [CaptureDisplayGeometry]) {
-        guard let generation = activeCaptureGeneration,
-              let session = captureSelectionSession,
-              !captureDisplayGeometries.isEmpty else { return }
-        let current = Dictionary(uniqueKeysWithValues: geometries.map { ($0.displayID, $0) })
-        let invalidated = captureDisplayGeometries.compactMap { id, frozen in
-            current[id] == frozen ? nil : id
-        }
-        guard !invalidated.isEmpty else { return }
-        for id in invalidated { captureDisplayGeometries.removeValue(forKey: id) }
-        // Remove stale native hit targets before yielding to the session actor.
-        captureOverlayController.invalidateDisplays(invalidated)
-        Task { [weak self] in
-            _ = await session.applyCurrentDisplayGeometries(geometries)
-            guard let self, activeCaptureGeneration == generation,
-                  captureSelectionSession === session else { return }
-            let confirmedDisplayChanged = confirmedSelectionDisplayID.map(invalidated.contains) ?? false
-            if captureDisplayGeometries.isEmpty || confirmedDisplayChanged {
-                await endCaptureAfterDisplayLoss(generation: generation)
             }
         }
     }
@@ -1566,8 +1436,8 @@ final class JustSnapApplicationModel: ObservableObject {
         guard activeCaptureGeneration == generation, !captureActionInProgress else { return }
         captureActionInProgress = true
         Task {
-            await selectionCropTask?.value
-            if activeCaptureGeneration == generation, let png = confirmedSelectionPNG {
+            let png = await captureFlow.currentSelectionPNG()
+            if activeCaptureGeneration == generation, let png {
                 await action(png)
             }
             captureActionInProgress = false
@@ -1588,12 +1458,12 @@ final class JustSnapApplicationModel: ObservableObject {
 
     private func saveCapturedImage(_ png: Data, generation: UUID) async {
         // The save panel is not modal, so the overlay is held still while it is open (v1-core::REQ-009/AC-04).
-        captureOverlayController.setSelectionEnabled(false)
+        captureFlow.setSelectionEnabled(false)
         let outcome = await dependencies.captureImageSaver.save(
             png: png,
             suggestedName: CaptureImageFileName.suggested()
         )
-        captureOverlayController.setSelectionEnabled(true)
+        captureFlow.setSelectionEnabled(true)
         guard activeCaptureGeneration == generation else { return }
         switch outcome {
         case .saved:
@@ -1613,7 +1483,7 @@ final class JustSnapApplicationModel: ObservableObject {
         alert.alertStyle = .warning
         alert.messageText = title
         alert.informativeText = body
-        _ = await captureOverlayController.presentAlert(alert, onDisplay: confirmedSelectionDisplayID)
+        _ = await captureFlow.presentAlert(alert, onDisplay: captureFlow.confirmedSelection?.displayID)
     }
 
     /// A press on Extract or Translate: the first one fixes the selection, then a press either starts a
@@ -1632,7 +1502,7 @@ final class JustSnapApplicationModel: ObservableObject {
                 ),
                 activeGate: operationGate
             )
-            captureOverlayController.lockSelection()
+            captureFlow.lockSelection()
         }
         guard wouldStartRequest(operation) else {
             shownResultOperation = operation
@@ -1827,9 +1697,9 @@ final class JustSnapApplicationModel: ObservableObject {
         isConfirmingResultExit = true
         defer { isConfirmingResultExit = false }
         captureActionInProgress = true
-        let response = await captureOverlayController.presentAlert(
+        let response = await captureFlow.presentAlert(
             UnsavedResultConfirmation.makeAlert(),
-            onDisplay: confirmedSelectionDisplayID
+            onDisplay: captureFlow.confirmedSelection?.displayID
         )
         captureActionInProgress = false
         guard response == .alertFirstButtonReturn else { return false }
@@ -1881,13 +1751,12 @@ final class JustSnapApplicationModel: ObservableObject {
         // so it can never commit; clear it now rather than when its freeze returns.
         let replacement = captureRequest
         captureRequest = nil
-        let session = captureSelectionSession
         let lease = captureLease
         let resultSession = workspaceSession
         let resultRun = resultRunTask
         captureLease = nil
         cancelCaptureSurfaces()
-        await session?.cancel()
+        await captureFlow.end()
         // A canceled request has saved that state before the next activity can begin. A request task that
         // has not reached the session yet must not start after this.
         resultRun?.cancel()
@@ -1897,16 +1766,10 @@ final class JustSnapApplicationModel: ObservableObject {
         await replacement?.workspaceToRetire?.restoreAfterCaptureFailure()
     }
 
+    /// The app's own capture surfaces; `captureFlow.end()` closes the overlay and releases the frames.
     private func cancelCaptureSurfaces() {
-        dependencies.displayMonitor.stop()
-        captureDisplayGeometries.removeAll()
-        captureOverlayController.close()
         captureToolbarController.hide()
         resetResultSurfaces()
-        captureSelectionSession = nil
-        confirmedSelectionDisplayID = nil
-        confirmedSelectionPNG = nil
-        selectionCropTask = nil
         captureActionInProgress = false
         activeCaptureGeneration = nil
     }

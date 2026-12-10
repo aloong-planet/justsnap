@@ -1,6 +1,6 @@
 import CoreGraphics
 import Testing
-@testable import JustSnapCore
+@testable import JustSnapCapture
 
 @Suite("ScreenCaptureKit frozen display capture")
 struct ScreenCaptureKitFrozenDisplayCapturerTests {

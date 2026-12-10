@@ -1,3 +1,10 @@
+public enum ScreenCapturePermissionReadiness: Equatable, Sendable {
+    case notRequested
+    case unavailable
+    case restartRequired
+    case ready
+}
+
 public protocol ScreenCapturePermissionAuthorizing: Sendable {
     func preflightScreenCaptureAccess() async -> Bool
     func requestScreenCaptureAuthorization() async -> Bool

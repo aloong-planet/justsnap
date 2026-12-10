@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import Testing
-@testable import JustSnapCore
+@testable import JustSnapCapture
 
 @Suite("sRGB PNG cropper")
 struct SRGBPNGCropperTests {
