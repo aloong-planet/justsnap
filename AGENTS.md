@@ -18,7 +18,7 @@ This repository uses a single-context documentation layout. See `docs/agents/doc
 
 ## Localization
 
-The decision and its reasons are in ADR-0003.
+The decisions in this section and their reasons are in ADR-0003.
 
 - The UI languages are Simplified Chinese (the source language) and English; the product UI does not promise RTL mirroring. Runtime values, log fields and persisted enums use language-independent English identifiers.
 - The language preference uses the stable values `system`, `zh-Hans` and `en`; the actual language is resolved before the first frame, and the result of resolving "follow the system" is not persisted.
@@ -26,18 +26,18 @@ The decision and its reasons are in ADR-0003.
 
 ## Working language
 
-- Source code, code comments, test names, built-in model prompts and commit messages are in English.
-- Product UI text must come from the localization dictionaries; the repository's working language does not stand in for the product language.
+- Source code, code comments, test names, built-in model prompts and commit messages must all be in English.
+- Product UI text must come from the localization dictionaries; do not use the repository's working language in place of the product language.
 - Project design, requirement and ADR documents may be in Chinese.
 
 ## Tests and regression checks
 
 - Run `bash Scripts/test-local-regression.sh --desktop` before every release.
 - Locally, run only the tests a change touches; the full suite runs in the `--desktop` regression before a release; do not rely on GitHub CI results.
-- Release gates must run on this Mac, not on GitHub's runners; while `capabilities.toml` still names a GitHub workflow, change it to the local command before releasing.
+- Release gates must run on this Mac and must not depend on GitHub's runners; while `capabilities.toml` still names a GitHub workflow, change it to the local command before releasing.
 - In a `@MainActor` test, a negative read after a button press must come after the button action's task has run (docs/postmortems/result-box-test-reads.md).
-- When a `@MainActor` test reads the key window after suspending, the tests that take the key window must be under the same serialized suite as it, or both suites must carry `.keyboardExclusive` (defined in `Capture/Tests/JustSnapCaptureTestSupport`); when the two are in different test targets, only `.keyboardExclusive` works (docs/postmortems/result-box-test-reads.md, ADR-0021).
-- A native window test's geometry must not depend on this Mac's screen size; the CI display is 1024×768 (docs/postmortems/result-box-test-reads.md).
+- When a `@MainActor` test reads the key window after suspending, the tests that take the key window must be under the same serialized suite as it, or both suites must carry `.keyboardExclusive` (defined in `Capture/Tests/JustSnapCaptureTestSupport`); when the two are in different test targets, only `.keyboardExclusive` may be used (docs/postmortems/result-box-test-reads.md, ADR-0021).
+- A native window test's geometric assumptions must not depend on this Mac's screen size; the CI display is 1024×768 (docs/postmortems/result-box-test-reads.md).
 - Do not use this computer or lock the screen while native window tests run (docs/postmortems/result-box-test-reads.md).
 - Tests run by `swift test` must not open real menus, a pop-up button's menu included; a test that has to open a real menu goes only into a separate process that exits within a time limit (docs/postmortems/native-test-menu-keyboard-focus.md).
 - A test command run on this Mac that opens windows, or that cannot be shown not to, must have a hard timeout that ends the test process (docs/postmortems/native-test-menu-keyboard-focus.md).
@@ -46,5 +46,5 @@ The decision and its reasons are in ADR-0003.
 
 - The user has authorized this: after every code change to this project is done and its checks, the package build and the signing checks pass, update and launch `/Applications/JustSnap.app` without waiting for another install instruction.
 - Install over the existing app without backing up the old one; keep the user's history, settings, screenshots, Keychain credentials and system permissions, and do not clean up existing backups.
-- If the build or the install checks fail, stop installing and say so; if a normal quit meets an unsaved-content confirmation, do not force-kill the process or discard the content.
+- If the build or the install checks fail, stop installing and say so; if a normal quit meets an unsaved-content confirmation, do not force-kill the process or automatically discard the content.
 - A local install is not authorization to commit, push, merge or release, and does not replace hands-on acceptance on a real machine.
