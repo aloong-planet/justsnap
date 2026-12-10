@@ -9,7 +9,7 @@ What it does:
 - Hovering highlights the window under the pointer (the Dock strip as one region, the desktop as the whole display); a click takes it, a drag draws a rectangle.
 - A confirmed selection has handles: it can be moved and resized until the host locks it.
 - The selection is cropped from the frozen frame at its physical pixel size and encoded as an 8-bit sRGB PNG.
-- Displays that disconnect, sleep or change resolution during a capture are dropped one by one; the capture ends when none is left, or when the confirmed selection's display goes.
+- Displays that disconnect, sleep or change resolution during a capture are dropped one by one; the flow calls `onDisplaysLost` when none is left, or when the confirmed selection's display goes, and the host then ends the capture.
 - Starting a capture while one is on screen replaces it only once the new one is frozen and shown; any failure shows the old one again.
 
 ## What to copy
@@ -28,7 +28,7 @@ The `JustSnap` prefix of the module names is only this repository's convention; 
 
 - macOS 14.4 or later: the freeze uses `SCShareableContent.currentProcess` to leave the app's own windows out.
 - Swift 6 language mode (the code is written for strict concurrency).
-- Frameworks: ScreenCaptureKit, CoreGraphics, ImageIO, UniformTypeIdentifiers, AppKit, QuartzCore.
+- Frameworks: ScreenCaptureKit, CoreGraphics, CoreVideo, ImageIO, UniformTypeIdentifiers, AppKit, QuartzCore.
 - The Screen Recording permission. Add `NSScreenCaptureUsageDescription` to the app's `Info.plist`. No entitlement is needed for capture, and it works in an App Sandbox. Reading the window list for snap regions needs no permission.
 - macOS only lets the app capture after a restart once the permission is granted. `ScreenCapturePermissionCoordinator` walks through this: request once, then open System Settings, then ask for a restart. Its states are in `ScreenCapturePermissionReadiness`.
 
