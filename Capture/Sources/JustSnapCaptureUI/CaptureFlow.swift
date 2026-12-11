@@ -51,19 +51,24 @@ public final class CaptureFlow {
         /// display changing; the capture cannot go on. The crop waits for it, so `currentSelectionPNG()`
         /// returns only after the host has handled it.
         public var onSelectionFailed: @MainActor () async -> Void
+        /// What Undo and Redo could do changed: an annotation was drawn, undone or redone, or a new selection
+        /// started the annotations over.
+        public var onAnnotationHistoryChange: @MainActor (CaptureAnnotationHistory) -> Void
 
         public init(
             onSelection: @escaping @MainActor (ConfirmedSelection) -> Void,
             onSelectionChanging: @escaping @MainActor (CGRect?, NSScreen) -> Void = { _, _ in },
             onEscape: @escaping @MainActor () -> Void,
             onDisplaysLost: @escaping @MainActor () async -> Void,
-            onSelectionFailed: @escaping @MainActor () async -> Void
+            onSelectionFailed: @escaping @MainActor () async -> Void,
+            onAnnotationHistoryChange: @escaping @MainActor (CaptureAnnotationHistory) -> Void = { _ in }
         ) {
             self.onSelection = onSelection
             self.onSelectionChanging = onSelectionChanging
             self.onEscape = onEscape
             self.onDisplaysLost = onDisplaysLost
             self.onSelectionFailed = onSelectionFailed
+            self.onAnnotationHistoryChange = onAnnotationHistoryChange
         }
     }
 
@@ -122,7 +127,8 @@ public final class CaptureFlow {
         if overlay.presentPending(
             onSelection: { [weak self] selection in self?.enqueueCrop(of: selection, attempt: attempt, handlers: handlers) },
             onCancel: handlers.onEscape,
-            onSelectionChanging: handlers.onSelectionChanging
+            onSelectionChanging: handlers.onSelectionChanging,
+            onAnnotationHistoryChange: handlers.onAnnotationHistoryChange
         ) {
             onPresented()
             attachSnapRegions(for: attempt)
@@ -198,6 +204,35 @@ public final class CaptureFlow {
         await cropTask?.value
         return confirmedSelection?.png
     }
+
+    /// The crop of the confirmed selection with its annotations drawn in at physical pixel size, as Copy and
+    /// Save produce it; the crop itself when there are none (capture-annotation::REQ-004/AC-01). Text Extraction
+    /// and Screenshot Translation take `currentSelectionPNG()` instead, which never carries annotations
+    /// (ADR-0022). `nil` when nothing is selected or the annotations cannot be drawn into the crop.
+    public func currentAnnotatedSelectionPNG() async -> Data? {
+        guard let png = await currentSelectionPNG(), let selection = confirmedSelection,
+              let geometry = geometries[selection.displayID] else { return nil }
+        // The overlay's panel is the screen's frame, so the selection's points are its global ones less the origin.
+        let local = selection.screenFrame.offsetBy(dx: -selection.screen.frame.minX, dy: -selection.screen.frame.minY)
+        return try? CaptureAnnotationRenderer.annotatedPNG(
+            capture: png,
+            annotations: overlay.currentAnnotations,
+            geometry: geometry,
+            pixelRect: selection.pixelRect,
+            selection: local
+        )
+    }
+
+    /// The tool, colour and width of the capture on screen. Each capture starts from the defaults; a new
+    /// selection keeps them (capture-annotation::REQ-001/AC-05).
+    public var annotationSettings: CaptureAnnotationSettings {
+        get { overlay.annotationSettings }
+        set { overlay.annotationSettings = newValue }
+    }
+
+    public func undoAnnotation() { overlay.undoAnnotation() }
+
+    public func redoAnnotation() { overlay.redoAnnotation() }
 
     /// Shows an alert as a sheet of the overlay, on the given display's overlay when no overlay has the
     /// keyboard; selections wait until it ends.

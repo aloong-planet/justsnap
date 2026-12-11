@@ -224,9 +224,7 @@ func settleToolbarAction(_ toolbar: NSWindow) async {
 func translateLabelInk(_ toolbar: NSWindow) throws -> CGFloat {
     pumpNativeEvents(toolbar)
     let view = try requireFixture(toolbar.contentView)
-    let size = JustSnapUIConstants.toolbarControlHeight
-    let gap = JustSnapUIConstants.toolbarControlGap
-    let right = view.bounds.maxX - JustSnapUIConstants.toolbarPadding - 3 * size - 3 * gap - 1 - gap
+    let right = operationsRightEdge(in: view.bounds)
     let bitmap = try requireFixture(view.bitmapImageRepForCachingDisplay(in: view.bounds))
     view.cacheDisplay(in: view.bounds, to: bitmap)
     let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
@@ -240,14 +238,21 @@ func translateLabelInk(_ toolbar: NSWindow) throws -> CGFloat {
     return try requireFixture(levels.max()) - (try requireFixture(levels.min()))
 }
 
+/// Where the toolbar's operation controls end, counted from its right end: padding, the three icon boxes and
+/// their gaps, the divider and its gaps, then the annotation group and the divider before it.
+func operationsRightEdge(in bounds: CGRect) -> CGFloat {
+    let size = JustSnapUIConstants.toolbarControlHeight
+    let gap = JustSnapUIConstants.toolbarControlGap
+    let annotationGroup = CaptureAnnotationToolbarMetrics.width() + gap + 1 + gap
+    return bounds.maxX - JustSnapUIConstants.toolbarPadding - 3 * size - 3 * gap - 1 - gap - annotationGroup
+}
+
 /// Opens the language list and presses a language's row where it renders.
 @MainActor
 func chooseLanguage(_ code: String, in toolbar: NSWindow) async throws {
     pumpNativeEvents(toolbar)
     let bounds = try requireFixture(toolbar.contentView).bounds
-    let size = JustSnapUIConstants.toolbarControlHeight
-    let gap = JustSnapUIConstants.toolbarControlGap
-    let right = bounds.maxX - JustSnapUIConstants.toolbarPadding - 3 * size - 3 * gap - 1 - gap
+    let right = operationsRightEdge(in: bounds)
     try click(toolbar, at: NSPoint(x: right - 8, y: bounds.midY))
     var popover: NSWindow?
     try await eventually {
@@ -282,9 +287,7 @@ func chooseLanguage(_ code: String, in toolbar: NSWindow) async throws {
 func clickTranslate(_ toolbar: NSWindow) async throws {
     pumpNativeEvents(toolbar)
     let bounds = try requireFixture(toolbar.contentView).bounds
-    let size = JustSnapUIConstants.toolbarControlHeight
-    let gap = JustSnapUIConstants.toolbarControlGap
-    let right = bounds.maxX - JustSnapUIConstants.toolbarPadding - 3 * size - 3 * gap - 1 - gap
+    let right = operationsRightEdge(in: bounds)
     try click(toolbar, at: NSPoint(x: right - 70, y: bounds.midY))
     await settleToolbarAction(toolbar)
 }
@@ -581,12 +584,22 @@ func overlayShowsFrozenFrame(_ window: NSWindow) throws -> Bool {
     return alpha == 255
 }
 
-func syntheticDisplay() throws -> FrozenCaptureDisplay {
+/// The frozen display of the main screen: white, at the screen's pixel scale, or at `pixelScale` pixels per point
+/// when a test needs a scale the screen on this machine does not have (the CI display is 1x).
+func syntheticDisplay(pixelScale: CGFloat? = nil) throws -> FrozenCaptureDisplay {
     let screen = try #require(NSScreen.main)
     let number = try #require(screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)
-    let geometry = try #require(currentCaptureDisplayGeometry(
+    let natural = try #require(currentCaptureDisplayGeometry(
         for: number.uint32Value, pointPixelScale: Float(screen.backingScaleFactor)
     ))
+    let geometry = pixelScale.map {
+        CaptureDisplayGeometry(
+            displayID: natural.displayID, logicalX: natural.logicalX, logicalY: natural.logicalY,
+            logicalWidth: natural.logicalWidth, logicalHeight: natural.logicalHeight,
+            pixelWidth: Int(natural.logicalWidth * $0), pixelHeight: Int(natural.logicalHeight * $0),
+            rotationDegrees: natural.rotationDegrees
+        )
+    } ?? natural
     let context = try #require(CGContext(data: nil, width: geometry.pixelWidth, height: geometry.pixelHeight,
         bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))

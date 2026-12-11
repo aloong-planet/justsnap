@@ -42,6 +42,10 @@ public final class FrozenCaptureOverlayController {
     private let pointerLocation: @MainActor () -> CGPoint
     private let observePointerEvents: PointerEventObservation
     private var stopObservingPointerEvents: (@MainActor () -> Void)?
+    /// The annotations of the capture on screen, and of the pending one until it replaces it (a rollback
+    /// keeps the first), so a capture draws on its own annotations and settings.
+    private var annotations = CaptureAnnotationSession()
+    private var pendingAnnotations: CaptureAnnotationSession?
 
     /// Displays covered by the current frozen overlay; a pending overlay does
     /// not change this until it is committed.
@@ -92,14 +96,22 @@ public final class FrozenCaptureOverlayController {
     public func presentPending(
         onSelection: @escaping @MainActor (Selection) -> Void,
         onCancel: @escaping @MainActor () -> Void,
-        onSelectionChanging: @escaping @MainActor (CGRect?, NSScreen) -> Void = { _, _ in }
+        onSelectionChanging: @escaping @MainActor (CGRect?, NSScreen) -> Void = { _, _ in },
+        onAnnotationHistoryChange: @escaping @MainActor (CaptureAnnotationHistory) -> Void = { _ in }
     ) -> Bool {
         stopPointerEvents()
         retire(pendingPanels)
+        let session = CaptureAnnotationSession(onHistoryChange: onAnnotationHistoryChange)
+        session.onChange = { [weak self, weak session] in
+            guard let self, let session else { return }
+            refreshAnnotations(of: session)
+        }
+        pendingAnnotations = session
         pendingPanels = NSScreen.screens.compactMap { screen in
             guard let displayID = screen.displayID else { return nil }
             let panel = CaptureOverlayPanel(displayID: displayID, screen: screen)
             panel.contentView = CaptureOverlayView(
+                annotations: session,
                 onSelection: { [weak panel] start, end, localFrame in
                     guard let panel else { return }
                     let globalFrame = CGRect(
@@ -132,6 +144,8 @@ public final class FrozenCaptureOverlayController {
                     // replacement is pending, the current panels belong to the previous capture,
                     // which a rollback shows again.
                     guard let self, let panel, panels.contains(where: { $0 === panel }) else { return }
+                    // A new selection starts the annotations over (capture-annotation::REQ-003/AC-02).
+                    annotations.discardAnnotations()
                     let discarded = panels.filter { $0.overlayView?.discardSettledSelection() == true }
                     if let screen = discarded.first?.overlayScreen {
                         onSelectionChanging(nil, screen)
@@ -140,7 +154,10 @@ public final class FrozenCaptureOverlayController {
             )
             return panel
         }.sorted { $0.displayID < $1.displayID }
-        guard !pendingPanels.isEmpty else { return false }
+        guard !pendingPanels.isEmpty else {
+            pendingAnnotations = nil
+            return false
+        }
         // Order the new panels in before hiding the old ones so the desktop never flashes.
         for panel in pendingPanels {
             panel.orderFrontRegardless()
@@ -175,6 +192,8 @@ public final class FrozenCaptureOverlayController {
         let retired = panels
         pendingPanels.removeAll()
         panels = framed
+        if let pendingAnnotations { annotations = pendingAnnotations }
+        pendingAnnotations = nil
         retire(withdrawn + retired)
         for panel in framed {
             guard let display = framesByDisplayID[panel.displayID],
@@ -216,6 +235,7 @@ public final class FrozenCaptureOverlayController {
         guard !pendingPanels.isEmpty else { return }
         let withdrawn = pendingPanels
         pendingPanels.removeAll()
+        pendingAnnotations = nil
         stopPointerEvents()
         for panel in panels {
             panel.orderFrontRegardless()
@@ -238,6 +258,9 @@ public final class FrozenCaptureOverlayController {
         let retired = pendingPanels + panels
         pendingPanels.removeAll()
         panels.removeAll()
+        // Annotations end with the capture and are not kept (capture-annotation::REQ-003/AC-03).
+        annotations = CaptureAnnotationSession()
+        pendingAnnotations = nil
         stopPointerEvents()
         retire(retired)
     }
@@ -280,6 +303,30 @@ public final class FrozenCaptureOverlayController {
     public func lockSelection() {
         for panel in panels {
             panel.overlayView?.lockSelection()
+        }
+    }
+
+    /// The tool, colour and width of the capture on screen. A capture starts with the defaults; the host
+    /// sets them as the user chooses (capture-annotation::REQ-001/AC-05).
+    public var annotationSettings: CaptureAnnotationSettings {
+        get { annotations.settings }
+        set { annotations.settings = newValue }
+    }
+
+    /// Whether Undo and Redo have anything to do for the capture on screen.
+    public var annotationHistory: CaptureAnnotationHistory { annotations.history }
+
+    public func undoAnnotation() { annotations.undo() }
+
+    public func redoAnnotation() { annotations.redo() }
+
+    /// The annotations of the selection on screen, in the order they were drawn.
+    var currentAnnotations: [CaptureAnnotation] { annotations.scene.annotations }
+
+    private func refreshAnnotations(of session: CaptureAnnotationSession) {
+        guard session === annotations || session === pendingAnnotations else { return }
+        for panel in pendingPanels + panels {
+            panel.overlayView?.annotationsChanged()
         }
     }
 
@@ -413,7 +460,9 @@ private final class CaptureOverlayView: NSView {
     private let onSelectionChanging: @MainActor (CGRect) -> Void
     /// A press that starts a new selection rather than adjusting the confirmed one.
     private let onSelectionStarting: @MainActor () -> Void
+    private let annotations: CaptureAnnotationSession
     private let frameLayer = CALayer()
+    private let annotationLayer = CaptureAnnotationLayer()
     private let dimLayer = CAShapeLayer()
     private let borderLayer = CAShapeLayer()
     private let handleLayer = CAShapeLayer()
@@ -437,13 +486,17 @@ private final class CaptureOverlayView: NSView {
     /// A click made before the window list arrived; resolved when it does.
     private var clickBeforeSnapRegions: CGPoint?
     private var selectionSettled = false
+    /// The annotation being drawn, from the press to the release.
+    private var draft: CaptureAnnotation?
 
     init(
+        annotations: CaptureAnnotationSession,
         onSelection: @escaping @MainActor (CapturePoint, CapturePoint, CGRect) -> Void,
         onCancel: @escaping @MainActor () -> Void,
         onSelectionChanging: @escaping @MainActor (CGRect) -> Void,
         onSelectionStarting: @escaping @MainActor () -> Void
     ) {
+        self.annotations = annotations
         self.onSelection = onSelection
         self.onCancel = onCancel
         self.onSelectionChanging = onSelectionChanging
@@ -457,7 +510,9 @@ private final class CaptureOverlayView: NSView {
         borderLayer.fillColor = nil
         borderLayer.lineWidth = 1
         handleLayer.lineWidth = 1
-        for sublayer in [frameLayer, dimLayer, borderLayer, handleLayer] {
+        annotationLayer.masksToBounds = true
+        annotationLayer.isHidden = true
+        for sublayer in [frameLayer, annotationLayer, dimLayer, borderLayer, handleLayer] {
             layer?.addSublayer(sublayer)
         }
     }
@@ -524,7 +579,7 @@ private final class CaptureOverlayView: NSView {
         super.viewDidChangeBackingProperties()
         let scale = window?.backingScaleFactor ?? 1
         updateLayers {
-            for sublayer in [frameLayer, dimLayer, borderLayer, handleLayer] {
+            for sublayer in [frameLayer, annotationLayer, dimLayer, borderLayer, handleLayer] {
                 sublayer.contentsScale = scale
             }
         }
@@ -554,8 +609,16 @@ private final class CaptureOverlayView: NSView {
     override func mouseDown(with event: NSEvent) {
         guard selectionEnabled else { return }
         window?.makeKey()
-        guard !selectionLocked else { return }
         let point = convert(event.locationInWindow, from: nil)
+        // With a tool selected a press draws inside the selection and does nothing elsewhere, so it never
+        // moves or resizes the selection or starts another one (capture-annotation::REQ-002/AC-01).
+        if let tool = annotations.settings.tool {
+            guard let region = settledSelection, region.contains(point) else { return }
+            draft = CaptureAnnotation(tool: tool, at: point, style: annotations.settings.style)
+            updateLayers()
+            return
+        }
+        guard !selectionLocked else { return }
         if let confirmed = confirmedSelection {
             if let edges = Self.handles(of: confirmed).first(where: { $0.hitRect.contains(point) })?.edges {
                 adjustment = (edges, point, confirmed)
@@ -577,6 +640,11 @@ private final class CaptureOverlayView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if draft != nil {
+            draft?.extend(to: convert(event.locationInWindow, from: nil))
+            updateLayers()
+            return
+        }
         if let adjustment {
             let rect = adjusted(adjustment, to: convert(event.locationInWindow, from: nil))
             snapped = rect
@@ -595,6 +663,14 @@ private final class CaptureOverlayView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if var finished = draft {
+            finished.extend(to: convert(event.locationInWindow, from: nil))
+            draft = nil
+            // The session redraws every overlay when it takes the annotation; a dropped one only clears the draft.
+            if finished.hasUsableSize { annotations.add(finished) }
+            updateLayers()
+            return
+        }
         if let adjustment {
             self.adjustment = nil
             let rect = adjusted(adjustment, to: convert(event.locationInWindow, from: nil))
@@ -642,6 +718,30 @@ private final class CaptureOverlayView: NSView {
         }
     }
 
+    /// ⌘Z undoes, ⇧⌘Z and ⌘Y redo (capture-annotation::REQ-001/AC-06). They do nothing while the overlay is
+    /// held still for the save panel or an alert, or while an annotation is being drawn.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        guard modifiers.contains(.command), !modifiers.contains(.option), !modifiers.contains(.control),
+              let key = event.charactersIgnoringModifiers?.lowercased() else {
+            return super.performKeyEquivalent(with: event)
+        }
+        switch (key, modifiers.contains(.shift)) {
+        case ("z", false):
+            if selectionEnabled, draft == nil { annotations.undo() }
+        case ("z", true), ("y", false):
+            if selectionEnabled, draft == nil { annotations.redo() }
+        default:
+            return super.performKeyEquivalent(with: event)
+        }
+        return true
+    }
+
+    /// The tool, the settings or the annotations changed: handles, cursor and drawing follow.
+    func annotationsChanged() {
+        updateLayers()
+    }
+
     private func complete(_ selection: CGRect) {
         selectionSettled = true
         // The confirmed selection is kept as one rectangle so it can be adjusted.
@@ -667,7 +767,13 @@ private final class CaptureOverlayView: NSView {
     /// The selection the toolbar belongs to, once the frozen frame is shown. One under two
     /// physical pixels never gets a toolbar, so it gets no handles either (v1-core::REQ-007/AC-01).
     private var confirmedSelection: CGRect? {
-        guard selectionSettled, !selectionLocked, geometry != nil, press == nil,
+        selectionLocked ? nil : settledSelection
+    }
+
+    /// The selection once it is settled, locked or not: annotations are drawn and shown inside it, and a
+    /// tool does not adjust it.
+    private var settledSelection: CGRect? {
+        guard selectionSettled, geometry != nil, press == nil,
               let snapped, coversTwoPixels(snapped) else { return nil }
         return snapped
     }
@@ -678,6 +784,7 @@ private final class CaptureOverlayView: NSView {
         selectionSettled = false
         snapped = nil
         adjustment = nil
+        draft = nil
         updateLayers()
         return true
     }
@@ -741,6 +848,11 @@ private final class CaptureOverlayView: NSView {
     }
 
     override func resetCursorRects() {
+        if annotations.settings.tool != nil {
+            // Drawing, not moving: the selection takes a crosshair and no handle shows.
+            if let settled = settledSelection { addCursorRect(settled, cursor: .crosshair) }
+            return
+        }
         guard let confirmed = confirmedSelection else { return }
         addCursorRect(confirmed, cursor: .openHand)
         for handle in Self.handles(of: confirmed) {
@@ -792,7 +904,7 @@ private final class CaptureOverlayView: NSView {
         } else {
             borderLayer.path = nil
         }
-        if let confirmed = confirmedSelection {
+        if let confirmed = confirmedSelection, annotations.settings.tool == nil {
             let handles = CGMutablePath()
             for handle in Self.handles(of: confirmed) {
                 handles.addRect(CGRect(
@@ -807,9 +919,22 @@ private final class CaptureOverlayView: NSView {
             handleLayer.path = nil
         }
         handleLayer.frame = bounds
+        showAnnotations()
         window?.invalidateCursorRects(for: self)
         dimLayer.path = dimmed
         CATransaction.commit()
+    }
+
+    /// Shows the annotations, and the one being drawn, inside the selection and nowhere else
+    /// (capture-annotation::REQ-002/AC-07). The layer is as big as the selection and clips what lies outside.
+    private func showAnnotations() {
+        guard let region = settledSelection else {
+            annotationLayer.isHidden = true
+            return
+        }
+        annotationLayer.isHidden = false
+        annotationLayer.frame = region
+        annotationLayer.show(annotations.scene.annotations + (draft.map { [$0] } ?? []), origin: region.origin)
     }
 
     /// The dragged rectangle while dragging; otherwise the snap region.
@@ -821,5 +946,41 @@ private final class CaptureOverlayView: NSView {
             width: abs(dragCurrent.x - dragStart.x),
             height: abs(dragCurrent.y - dragStart.y)
         )
+    }
+}
+
+/// Draws the annotations in the overlay's points, translated so that the layer, which is as big as the
+/// selection, shows the part of them inside it.
+private final class CaptureAnnotationLayer: CALayer {
+    private var annotations: [CaptureAnnotation] = []
+    private var origin = CGPoint.zero
+
+    override init() {
+        super.init()
+        needsDisplayOnBoundsChange = true
+    }
+
+    override init(layer: Any) {
+        super.init(layer: layer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is unavailable")
+    }
+
+    /// Redraws only when what is shown changed.
+    func show(_ annotations: [CaptureAnnotation], origin: CGPoint) {
+        guard annotations != self.annotations || origin != self.origin else { return }
+        self.annotations = annotations
+        self.origin = origin
+        setNeedsDisplay()
+    }
+
+    override func draw(in context: CGContext) {
+        context.translateBy(x: -origin.x, y: -origin.y)
+        for annotation in annotations {
+            CaptureAnnotationRenderer.draw(annotation, in: context)
+        }
     }
 }

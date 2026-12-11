@@ -27,6 +27,17 @@ enum JustSnapStrings {
     }
     static var copyImage: String { localized("capture.copyImage") }
     static var saveImage: String { localized("capture.saveImage") }
+    static var annotationRectangle: String { localized("capture.annotation.rectangle") }
+    static var annotationStrokeWidth: String { localized("capture.annotation.strokeWidth") }
+    static var annotationUndo: String { localized("capture.annotation.undo") }
+    static var annotationRedo: String { localized("capture.annotation.redo") }
+    static var annotationColorRed: String { localized("capture.annotation.color.red") }
+    static var annotationColorOrange: String { localized("capture.annotation.color.orange") }
+    static var annotationColorGreen: String { localized("capture.annotation.color.green") }
+    static var annotationColorBlue: String { localized("capture.annotation.color.blue") }
+    static var annotationColorPurple: String { localized("capture.annotation.color.purple") }
+    static var annotationColorBlack: String { localized("capture.annotation.color.black") }
+    static var annotationColorWhite: String { localized("capture.annotation.color.white") }
     static var retry: String { localized("action.retry") }
     static var onboardingIntroTitle: String { localized("onboarding.intro.title") }
     static var onboardingIntroDescription: String { localized("onboarding.intro.description") }

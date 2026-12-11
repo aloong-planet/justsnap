@@ -43,6 +43,7 @@ private func captureToolbar(_ locale: ShotLocale, current: WorkspaceOperationKin
     state.currentOperation = current
     return CaptureOperationToolbar(
         state: state,
+        annotation: CaptureAnnotationToolbarState(),
         targetLanguages: targetLanguages(),
         onStart: { _ in },
         onTargetLanguageChange: { _ in },

@@ -5,7 +5,7 @@ JustSnap 是通过屏幕截图、粘贴的剪贴板图片或剪贴板文字向�
 ## Contents（目录）
 
 - 产品名：产品名（Product Name）
-- 截图与结果展示：截图（Capture）、粘贴图片（Pasted Image）、粘贴文字（Pasted Text）、吸附区域（Snap Region）、结果框（Result Box）
+- 截图与结果展示：截图（Capture）、标注（Annotation）、粘贴图片（Pasted Image）、粘贴文字（Pasted Text）、吸附区域（Snap Region）、结果框（Result Box）
 - 操作与重跑：文字提取（Text Extraction）、截图翻译（Screenshot Translation）、当前结果重跑（Current Result Rerun）、历史操作重跑（Historical Operation Rerun）
 - 模型与 Provider：视觉模型（Vision Model）、Provider、当前模型（Selected Model）、视觉兼容状态（Vision Compatibility）、Provider 事件流（Provider Event Stream）、双语对应片段（Translation Segment）、提示词版本（Prompt Version）
 - 界面语言：界面语言偏好（UI Language Preference）、生效界面语言（Effective UI Language）
@@ -21,6 +21,10 @@ _Avoid_：VLMSnapper（旧名）
 **截图（Capture）**：
 用户从屏幕上选取的矩形像素图像，是文字提取和截图翻译的输入。从系统剪贴板取得的图片是粘贴图片，不是截图。
 _Avoid_：扫描、拍照
+
+**标注（Annotation）**：
+截图界面中画在选区上、只存在于本次截图会话的图形、线条、笔迹、马赛克、模糊、文字或序号。它不属于截图（Capture）：文字提取、截图翻译与受管理截图用的都是不含标注的截图（ADR-0022）。
+_Avoid_：标记、涂鸦、编辑
 
 **粘贴图片（Pasted Image）**：
 用户通过粘贴入口从系统剪贴板取得、由应用转成原始 PNG 的位图，是文字提取和截图翻译的另一种输入；它不经过屏幕冻结与选区。

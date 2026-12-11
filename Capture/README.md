@@ -8,8 +8,9 @@ What it does:
 - Until its frozen frame is shown, the overlay takes the keyboard (`Esc` leaves) but lets the mouse through, so tooltips and hover popups of the app under the pointer stay on screen and are in the frozen frame; presses and drags in that time go to that app.
 - The capturing app's own windows are never in the frozen frames.
 - Hovering highlights the window under the pointer (the Dock strip as one region, the desktop as the whole display); a click takes it, a drag draws a rectangle.
-- A confirmed selection has handles: it can be moved and resized until the host locks it.
+- A confirmed selection has handles: it can be moved and resized until the host locks it, except while an annotation tool is selected.
 - The selection is cropped from the frozen frame at its physical pixel size and encoded as an 8-bit sRGB PNG.
+- With a tool selected, a drag inside the confirmed selection draws an annotation (a rectangle so far) on the overlay; Undo and Redo walk the annotations, with ⌘Z, ⇧⌘Z and ⌘Y while the overlay has the keyboard. The annotations belong to the selection: a new selection starts them over, and they end with the capture. The crop itself never carries them; `currentAnnotatedSelectionPNG()` draws them into a copy at physical pixel size.
 - Displays that disconnect, sleep or change resolution during a capture are dropped one by one; the flow calls `onDisplaysLost` when none is left, or when the confirmed selection's display goes, and the host then ends the capture.
 - Starting a capture while one is on screen replaces it only once the new one is frozen and shown; any failure shows the old one again.
 
@@ -17,10 +18,10 @@ What it does:
 
 | Folder | Target | Contents |
 |---|---|---|
-| `Sources/JustSnapCapture` | engine, no AppKit | freeze (`CaptureFreezeCoordinator`, `ScreenCaptureKitFrozenDisplayCapturer`), selection and crop (`CaptureSelectionSession`, `SRGBPNGCropper`, `encodeSRGBPNG`), snap regions (`CaptureSnapRegionResolver`), coordinates (`CaptureCoordinateMapper`), screen recording permission (`CoreGraphicsScreenCapturePermissionChecker`, `ScreenCapturePermissionCoordinator`, `UserDefaultsPermissionRequestHistoryStore`) |
+| `Sources/JustSnapCapture` | engine, no AppKit | freeze (`CaptureFreezeCoordinator`, `ScreenCaptureKitFrozenDisplayCapturer`), selection and crop (`CaptureSelectionSession`, `SRGBPNGCropper`, `encodeSRGBPNG`), annotations (`CaptureAnnotation`, `CaptureAnnotationScene`, `CaptureAnnotationRenderer`), snap regions (`CaptureSnapRegionResolver`), coordinates (`CaptureCoordinateMapper`), screen recording permission (`CoreGraphicsScreenCapturePermissionChecker`, `ScreenCapturePermissionCoordinator`, `UserDefaultsPermissionRequestHistoryStore`) |
 | `Sources/JustSnapCaptureUI` | AppKit | `CaptureFlow` (the whole capture, start to confirmed selection), the overlay (`FrozenCaptureOverlayController`), the window list (`CoreGraphicsCaptureWindowListing`) and the display monitor (`CaptureDisplayMonitor`) |
 | `Tests/JustSnapCaptureTests`, `Tests/JustSnapCaptureUITests` | Swift Testing | the module's tests; the UI tests open real windows |
-| `Tests/JustSnapCaptureTestSupport` | test-only | `.keyboardExclusive`, a test trait that keeps tests taking the keyboard from overlapping, also across test targets (see Tests) |
+| `Tests/JustSnapCaptureTestSupport` | test-only | `.keyboardExclusive`, a test trait that keeps tests taking the keyboard from overlapping, also across test targets (see Tests); `PNGPixels`, which reads the pixels of a PNG |
 | `Example` | executable | the smallest integration: start a capture, write the selection to a PNG file |
 
 The `JustSnap` prefix of the module names is only this repository's convention; the type names carry no prefix. Copy the two source folders into one or two targets of your own, under any name, and change the `import` lines to match.
@@ -80,7 +81,9 @@ The hooks of `start` let the host app join the capture without the flow knowing 
 
 While a capture is on screen, the host app can:
 
-- `currentSelectionPNG()`: read the crop of the selection as it is after any adjustment still being cropped.
+- `currentSelectionPNG()`: read the crop of the selection as it is after any adjustment still being cropped. It never carries annotations.
+- `currentAnnotatedSelectionPNG()`: the same crop with the annotations drawn in at its pixel size, or the crop itself when there are none.
+- `annotationSettings`: the tool, colour and width the next annotation is drawn with. A capture starts with the defaults (no tool, the first colour, width 2); a new selection keeps what was set. `undoAnnotation()` and `redoAnnotation()` walk the history, and the handlers' `onAnnotationHistoryChange` tells when either has something to do, so the host can enable its buttons.
 - `presentAlert(_:onDisplay:)`: show an alert as a sheet of the overlay. A modal alert would land under the overlay, which sits at the screen-saver level.
 - `setSelectionEnabled(_:)`: hold the overlay still while a panel such as a save panel is open.
 - `lockSelection()`: fix the selection once the host acts on it.

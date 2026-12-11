@@ -24,6 +24,17 @@
 "capture.extract" = "Extract";
 "capture.copyImage" = "Copy Image";
 "capture.saveImage" = "Save Image";
+"capture.annotation.rectangle" = "Rectangle";
+"capture.annotation.strokeWidth" = "Stroke Width";
+"capture.annotation.undo" = "Undo";
+"capture.annotation.redo" = "Redo";
+"capture.annotation.color.red" = "Red";
+"capture.annotation.color.orange" = "Orange";
+"capture.annotation.color.green" = "Green";
+"capture.annotation.color.blue" = "Blue";
+"capture.annotation.color.purple" = "Purple";
+"capture.annotation.color.black" = "Black";
+"capture.annotation.color.white" = "White";
 "capture.copyFailed.title" = "Could Not Copy the Image";
 "capture.copyFailed.body" = "The screenshot was not placed on the clipboard. The selection is still open, so you can try again.";
 "capture.saveFailed.title" = "Could Not Save the Image";

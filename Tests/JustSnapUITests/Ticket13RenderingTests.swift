@@ -418,6 +418,7 @@ struct Ticket13RenderingTests {
                     .overlay(Rectangle().stroke(JustSnapTheme.accent))
                 CaptureOperationToolbar(
                     state: CaptureToolbarState(targetLanguageCode: "zh-Hans"),
+                    annotation: CaptureAnnotationToolbarState(),
                     targetLanguages: [
                         TargetLanguageOption(code: "zh-Hans", name: "Chinese (Simplified)"),
                         TargetLanguageOption(code: "en", name: "English"),

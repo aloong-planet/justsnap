@@ -54,6 +54,7 @@ struct Ticket10RenderingTests {
     ) throws {
         let view = CaptureOperationToolbar(
             state: CaptureToolbarState(targetLanguageCode: "zh-Hans"),
+            annotation: CaptureAnnotationToolbarState(),
             targetLanguages: [
                 TargetLanguageOption(
                     code: "zh-Hans",

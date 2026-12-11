@@ -650,51 +650,6 @@ private func present(_ controller: FrozenCaptureOverlayController) -> Bool {
     controller.presentPending(onSelection: { _ in }, onCancel: {})
 }
 
-private func twoWindowResolver() -> CaptureSnapRegionResolver {
-    resolver(windows: [
-        CGRect(x: 100, y: 100, width: 300, height: 200),
-        CGRect(x: 600, y: 100, width: 300, height: 200),
-    ])
-}
-
-private func resolver(windows bounds: [CGRect]) -> CaptureSnapRegionResolver {
-    let windows = bounds.map {
-        CaptureWindowSnapshotEntry(ownerProcessID: 4242, layer: 0, alpha: 1, isOnScreen: true, bounds: $0)
-    }
-    return CaptureSnapRegionResolver(
-        snapshot: CaptureWindowSnapshot(windows: windows, dockProcessID: nil),
-        excludedProcessID: ProcessInfo.processInfo.processIdentifier
-    )
-}
-
-@MainActor
-private func click(_ window: NSWindow, from down: NSPoint, to up: NSPoint) throws {
-    try send(.leftMouseDown, at: down, to: window)
-    try send(.leftMouseUp, at: up, to: window)
-}
-
-/// Red, green, blue and alpha the overlay renders at one point of its window.
-@MainActor
-private func renderedRGBA(_ window: NSWindow, at point: NSPoint) throws -> [UInt8] {
-    let layer = try #require(window.contentView?.layer)
-    let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-    let context = try #require(CGContext(
-        data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-        space: space,
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-    ))
-    context.translateBy(x: -point.x, y: -point.y)
-    layer.render(in: context)
-    let data = try #require(context.data)
-    return (0..<4).map { data.load(fromByteOffset: $0, as: UInt8.self) }
-}
-
-/// Alpha the overlay renders at one point of its window.
-@MainActor
-private func renderedAlpha(_ window: NSWindow, at point: NSPoint) throws -> UInt8 {
-    try renderedRGBA(window, at: point)[3]
-}
-
 /// The pointer as the overlay controller reads it, with the events a pending overlay lets through
 /// reported by hand instead of by event monitors.
 @MainActor
@@ -733,34 +688,3 @@ private final class PointerMoves {
         onEvent?(.pressed)
     }
 }
-
-/// Selections made on an overlay, collected by reference so tests can read them after events.
-@MainActor
-private final class SelectionLog {
-    var frames: [CGRect] = []
-    /// Frames reported while a confirmed selection is adjusted; `nil` when a press outside discards it.
-    var changes: [CGRect?] = []
-}
-
-/// A committed overlay on the primary display with the two-window snap regions attached.
-@MainActor
-private func committedSnapOverlay(
-    pixelScale: CGFloat? = nil
-) throws -> (FrozenCaptureOverlayController, NSWindow, SelectionLog) {
-    let screen = try primaryScreen()
-    let log = SelectionLog()
-    let controller = FrozenCaptureOverlayController()
-    let presented = controller.presentPending(
-        onSelection: { log.frames.append($0.screenFrame) },
-        onCancel: {},
-        onSelectionChanging: { frame, _ in log.changes.append(frame) }
-    )
-    #expect(presented)
-    let committed = controller.commit(displays: [
-        makeDisplay(id: try displayID(screen), screen: screen, pixelScale: pixelScale)
-    ])
-    #expect(committed)
-    controller.attachSnapRegions(twoWindowResolver())
-    return (controller, try primaryOverlay(), log)
-}
-

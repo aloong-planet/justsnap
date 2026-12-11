@@ -24,6 +24,17 @@
 "capture.extract" = "提取";
 "capture.copyImage" = "复制图片";
 "capture.saveImage" = "保存图片";
+"capture.annotation.rectangle" = "矩形";
+"capture.annotation.strokeWidth" = "粗细";
+"capture.annotation.undo" = "撤销";
+"capture.annotation.redo" = "重做";
+"capture.annotation.color.red" = "红色";
+"capture.annotation.color.orange" = "橙色";
+"capture.annotation.color.green" = "绿色";
+"capture.annotation.color.blue" = "蓝色";
+"capture.annotation.color.purple" = "紫色";
+"capture.annotation.color.black" = "黑色";
+"capture.annotation.color.white" = "白色";
 "capture.copyFailed.title" = "无法复制图片";
 "capture.copyFailed.body" = "截图没有放入剪贴板。选区仍然保留，可以再试一次。";
 "capture.saveFailed.title" = "无法保存图片";
