@@ -14,10 +14,10 @@ import JustSnapCore
 // SwiftUI accessibility tree is not built in a test process, so the labels are read from the list the view
 // is drawn from, and the order of the controls on screen is proven by pressing at each one's position.
 private let englishLabels: [String?] = [
-    "Rectangle", nil, "Red", "Orange", "Green", "Blue", "Purple", "Black", "White", "Stroke Width", nil, "Undo", "Redo",
+    "Rectangle", "Ellipse", "Arrow", "Line", "Pen", nil, "Red", "Orange", "Green", "Blue", "Purple", "Black", "White", "Stroke Width", nil, "Undo", "Redo",
 ]
 private let chineseLabels: [String?] = [
-    "矩形", nil, "红色", "橙色", "绿色", "蓝色", "紫色", "黑色", "白色", "粗细", nil, "撤销", "重做",
+    "矩形", "椭圆", "箭头", "直线", "画笔", nil, "红色", "橙色", "绿色", "蓝色", "紫色", "黑色", "白色", "粗细", nil, "撤销", "重做",
 ]
 
 @Suite("Capture annotation toolbar", .serialized)
@@ -25,7 +25,7 @@ private let chineseLabels: [String?] = [
 struct CaptureAnnotationToolbarTests {
     // capture-annotation::REQ-001/AC-01
     @Test(
-        "the group lists the tool, a divider, the seven colours, the stroke width, a divider, Undo and Redo, each named in the UI language",
+        "the group lists the five tools, a divider, the seven colours, the stroke width, a divider, Undo and Redo, each named in the UI language",
         arguments: [
             (language: EffectiveApplicationLanguage.english, labels: englishLabels),
             (language: EffectiveApplicationLanguage.simplifiedChinese, labels: chineseLabels),
@@ -67,15 +67,21 @@ struct CaptureAnnotationToolbarTests {
         }
 
         #expect(log.actions == ["extract", "undo", "redo", "copy", "save", "close"])
-        // The tool came first, then each colour in turn; red was already the colour, so pressing it changed nothing.
+        // Each tool in turn replaced the one before it (capture-annotation::REQ-001/AC-03), in the order of
+        // capture-annotation::REQ-001/AC-01; then each colour, with the last tool still selected. Red was already
+        // the colour, so pressing it changed nothing.
         #expect(log.settings == [
             CaptureAnnotationSettings(tool: .rectangle, color: .red),
-            CaptureAnnotationSettings(tool: .rectangle, color: .orange),
-            CaptureAnnotationSettings(tool: .rectangle, color: .green),
-            CaptureAnnotationSettings(tool: .rectangle, color: .blue),
-            CaptureAnnotationSettings(tool: .rectangle, color: .purple),
-            CaptureAnnotationSettings(tool: .rectangle, color: .black),
-            CaptureAnnotationSettings(tool: .rectangle, color: .white),
+            CaptureAnnotationSettings(tool: .ellipse, color: .red),
+            CaptureAnnotationSettings(tool: .arrow, color: .red),
+            CaptureAnnotationSettings(tool: .line, color: .red),
+            CaptureAnnotationSettings(tool: .pen, color: .red),
+            CaptureAnnotationSettings(tool: .pen, color: .orange),
+            CaptureAnnotationSettings(tool: .pen, color: .green),
+            CaptureAnnotationSettings(tool: .pen, color: .blue),
+            CaptureAnnotationSettings(tool: .pen, color: .purple),
+            CaptureAnnotationSettings(tool: .pen, color: .black),
+            CaptureAnnotationSettings(tool: .pen, color: .white),
         ])
     }
 
@@ -228,6 +234,34 @@ struct CaptureAnnotationToolbarTests {
         let redo = LibraryIconShape(icon: .redo2).path(in: CGRect(x: 0, y: 0, width: 24, height: 24)).boundingRect
         #expect(undo.isClose(to: CGRect(x: 3, y: 3, width: 18, height: 18)), "\(undo)")
         #expect(redo.isClose(to: CGRect(x: 3, y: 3, width: 18, height: 18)), "\(redo)")
+    }
+
+    // capture-annotation::REQ-001/AC-02: the shape tools' icons are drawn from their Lucide data. The expected boxes
+    // come from that data on the 24 grid with the 2 unit round stroke around it, not from the shape code.
+    @Test(
+        "the shape tools' icons span the cells of their Lucide drawings",
+        arguments: [
+            // circle: centre (12, 12), radius 10.
+            (icon: LibraryIcon.circle, box: CGRect(x: 1, y: 1, width: 22, height: 22)),
+            // arrow-up-right: the corner (7, 7) to (17, 7) to (17, 17), and the shaft from (7, 17) to (17, 7).
+            (icon: LibraryIcon.arrowUpRight, box: CGRect(x: 6, y: 6, width: 12, height: 12)),
+            // slash: from (22, 2) to (2, 22), the ends rounded.
+            (icon: LibraryIcon.slash, box: CGRect(x: 1, y: 1, width: 22, height: 22)),
+            // pencil: its tip at the bottom left reaches 2 and its eraser end at the top right reaches 22 each way, the
+            // end of the body a half circle whose radius the reader must scale up to reach its end point.
+            (icon: LibraryIcon.pencil, box: CGRect(x: 1, y: 1, width: 22, height: 22)),
+        ]
+    )
+    func shapeIconsSpanTheirDrawing(icon: LibraryIcon, box: CGRect) {
+        let drawn = LibraryIconShape(icon: icon).path(in: CGRect(x: 0, y: 0, width: 24, height: 24)).boundingRect
+
+        #expect(drawn.isClose(to: box), "\(drawn)")
+    }
+
+    // capture-annotation::REQ-001/AC-01, capture-annotation::REQ-001/AC-02
+    @Test("each tool shows the icon the spec names for it, in the order of the toolbar")
+    func toolsShowTheirIcons() {
+        #expect(CaptureAnnotationTool.allCases.map(\.icon) == [.rectangleHorizontal, .circle, .arrowUpRight, .slash, .pencil])
     }
 }
 

@@ -20,10 +20,27 @@ public enum CaptureAnnotationRenderer {
         context.setLineJoin(.round)
         switch annotation.shape {
         case let .rectangle(start, end):
-            context.stroke(CGRect(
-                x: min(start.x, end.x), y: min(start.y, end.y),
-                width: abs(end.x - start.x), height: abs(end.y - start.y)
-            ))
+            context.stroke(CGRect.spanned(by: [start, end]))
+        case let .ellipse(start, end):
+            context.strokeEllipse(in: CGRect.spanned(by: [start, end]))
+        case let .line(start, end):
+            context.move(to: start)
+            context.addLine(to: end)
+            context.strokePath()
+        case let .arrow(start, end):
+            // The head's two strokes are one path through the tip, so they meet there with a round join.
+            let (first, second) = CaptureAnnotation.arrowHead(from: start, to: end, width: annotation.style.width)
+            context.move(to: start)
+            context.addLine(to: end)
+            context.move(to: first)
+            context.addLine(to: end)
+            context.addLine(to: second)
+            context.strokePath()
+        case let .pen(points):
+            // A stroke of one point has not moved yet and draws nothing.
+            guard points.count >= 2 else { break }
+            context.addLines(between: points)
+            context.strokePath()
         }
         context.restoreGState()
     }

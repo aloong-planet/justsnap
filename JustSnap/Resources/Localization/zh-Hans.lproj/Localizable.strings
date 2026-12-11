@@ -25,6 +25,10 @@
 "capture.copyImage" = "复制图片";
 "capture.saveImage" = "保存图片";
 "capture.annotation.rectangle" = "矩形";
+"capture.annotation.ellipse" = "椭圆";
+"capture.annotation.arrow" = "箭头";
+"capture.annotation.line" = "直线";
+"capture.annotation.pen" = "画笔";
 "capture.annotation.strokeWidth" = "粗细";
 "capture.annotation.undo" = "撤销";
 "capture.annotation.redo" = "重做";

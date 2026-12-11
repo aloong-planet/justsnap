@@ -218,12 +218,20 @@ extension CaptureAnnotationTool {
     var title: String {
         switch self {
         case .rectangle: JustSnapStrings.annotationRectangle
+        case .ellipse: JustSnapStrings.annotationEllipse
+        case .arrow: JustSnapStrings.annotationArrow
+        case .line: JustSnapStrings.annotationLine
+        case .pen: JustSnapStrings.annotationPen
         }
     }
 
     var icon: LibraryIcon {
         switch self {
         case .rectangle: .rectangleHorizontal
+        case .ellipse: .circle
+        case .arrow: .arrowUpRight
+        case .line: .slash
+        case .pen: .pencil
         }
     }
 }
