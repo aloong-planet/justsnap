@@ -5,6 +5,7 @@ The screen capture of JustSnap, kept independent of the rest of the app so that 
 What it does:
 
 - On start, an overlay covers every display at once, then every display is frozen with ScreenCaptureKit. The selection is made on the frozen frames, so video and animations stay as they were when the capture began.
+- Until its frozen frame is shown, the overlay takes the keyboard (`Esc` leaves) but lets the mouse through, so tooltips and hover popups of the app under the pointer stay on screen and are in the frozen frame; presses and drags in that time go to that app.
 - The capturing app's own windows are never in the frozen frames.
 - Hovering highlights the window under the pointer (the Dock strip as one region, the desktop as the whole display); a click takes it, a drag draws a rectangle.
 - A confirmed selection has handles: it can be moved and resized until the host locks it.

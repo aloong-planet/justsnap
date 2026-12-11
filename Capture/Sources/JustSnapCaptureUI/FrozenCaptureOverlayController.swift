@@ -6,8 +6,27 @@ import JustSnapCapture
 /// display as soon as a capture starts, and `commit` shows each display's frozen
 /// frame in that same panel once the freeze finishes. The freeze filter excludes
 /// JustSnap's own windows, which keeps the pending overlay out of the frame.
+///
+/// The pending overlay takes the keyboard but lets the mouse through, so the app
+/// under the pointer keeps its hover content until the frame is taken; its snap
+/// region follows pointer moves observed outside it, and it takes the keyboard back
+/// after a press passed through. `commit` takes the mouse
+/// (v1-core::REQ-005/AC-03, ADR-0013).
 @MainActor
 public final class FrozenCaptureOverlayController {
+    /// A pointer event a pending overlay lets through to the window under it.
+    public enum PassedPointerEvent: Sendable {
+        case moved
+        /// A button pressed or released.
+        case pressed
+    }
+
+    /// Starts observing pointer events that the overlay itself does not receive and returns the call
+    /// that stops observing them.
+    public typealias PointerEventObservation = @MainActor (
+        _ onEvent: @escaping @MainActor (PassedPointerEvent) -> Void
+    ) -> @MainActor () -> Void
+
     public struct Selection {
         public let displayID: UInt32
         public let start: CapturePoint
@@ -21,6 +40,8 @@ public final class FrozenCaptureOverlayController {
     private weak var keyPanelBeforePause: CaptureOverlayPanel?
     private var pendingPanels: [CaptureOverlayPanel] = []
     private let pointerLocation: @MainActor () -> CGPoint
+    private let observePointerEvents: PointerEventObservation
+    private var stopObservingPointerEvents: (@MainActor () -> Void)?
 
     /// Displays covered by the current frozen overlay; a pending overlay does
     /// not change this until it is committed.
@@ -29,9 +50,39 @@ public final class FrozenCaptureOverlayController {
     }
 
     /// `pointerLocation` reads the pointer in global AppKit coordinates; the overlay opens with
-    /// the snap region under it before the pointer moves.
-    public init(pointerLocation: @escaping @MainActor () -> CGPoint = { NSEvent.mouseLocation }) {
+    /// the snap region under it before the pointer moves. `observePointerEvents` reports the pointer
+    /// events a pending overlay lets through.
+    public init(
+        pointerLocation: @escaping @MainActor () -> CGPoint = { NSEvent.mouseLocation },
+        observePointerEvents: @escaping PointerEventObservation = FrozenCaptureOverlayController.observeMonitoredPointerEvents
+    ) {
         self.pointerLocation = pointerLocation
+        self.observePointerEvents = observePointerEvents
+    }
+
+    /// Pointer events seen through event monitors: a global one for events that reach other apps, which
+    /// needs no Accessibility access for mouse events, and a local one for JustSnap's own windows under
+    /// the overlay. Both only observe; the events still reach their windows.
+    public static func observeMonitoredPointerEvents(
+        _ onEvent: @escaping @MainActor (PassedPointerEvent) -> Void
+    ) -> @MainActor () -> Void {
+        let presses: NSEvent.EventTypeMask = [
+            .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp,
+        ]
+        let kind = { (event: NSEvent) -> PassedPointerEvent in event.type == .mouseMoved ? .moved : .pressed }
+        let global = NSEvent.addGlobalMonitorForEvents(matching: presses.union(.mouseMoved)) { event in
+            let passed = kind(event)
+            Task { @MainActor in onEvent(passed) }
+        }
+        let local = NSEvent.addLocalMonitorForEvents(matching: presses.union(.mouseMoved)) { event in
+            let passed = kind(event)
+            Task { @MainActor in onEvent(passed) }
+            return event
+        }
+        return {
+            if let global { NSEvent.removeMonitor(global) }
+            if let local { NSEvent.removeMonitor(local) }
+        }
     }
 
     /// Covers every connected display before frozen frames exist. The current
@@ -43,6 +94,7 @@ public final class FrozenCaptureOverlayController {
         onCancel: @escaping @MainActor () -> Void,
         onSelectionChanging: @escaping @MainActor (CGRect?, NSScreen) -> Void = { _, _ in }
     ) -> Bool {
+        stopPointerEvents()
         retire(pendingPanels)
         pendingPanels = NSScreen.screens.compactMap { screen in
             guard let displayID = screen.displayID else { return nil }
@@ -97,6 +149,7 @@ public final class FrozenCaptureOverlayController {
         for panel in panels {
             panel.orderOut(nil)
         }
+        stopObservingPointerEvents = observePointerEvents { [weak self] event in self?.pointerPassed(event) }
         return true
     }
 
@@ -128,7 +181,12 @@ public final class FrozenCaptureOverlayController {
                   let screen = screens[panel.displayID] else { continue }
             panel.place(on: screen)
             panel.overlayView?.attach(display)
+            // The frame is taken, so hover content under the pointer no longer matters.
+            panel.ignoresMouseEvents = false
         }
+        stopPointerEvents()
+        // The pointer may have moved since the last move observed.
+        hover(framed)
         if !framed.contains(where: \.isKeyWindow) {
             framed.last?.makeKey()
         }
@@ -158,6 +216,7 @@ public final class FrozenCaptureOverlayController {
         guard !pendingPanels.isEmpty else { return }
         let withdrawn = pendingPanels
         pendingPanels.removeAll()
+        stopPointerEvents()
         for panel in panels {
             panel.orderFrontRegardless()
         }
@@ -179,6 +238,7 @@ public final class FrozenCaptureOverlayController {
         let retired = pendingPanels + panels
         pendingPanels.removeAll()
         panels.removeAll()
+        stopPointerEvents()
         retire(retired)
     }
 
@@ -223,6 +283,29 @@ public final class FrozenCaptureOverlayController {
         }
     }
 
+    private func pointerPassed(_ event: PassedPointerEvent) {
+        switch event {
+        case .moved:
+            hover(pendingPanels)
+        case .pressed:
+            // The press may have activated the app under the overlay, which then takes the keyboard;
+            // take it back so `Esc` still reaches the capture.
+            pendingPanels.last?.makeKey()
+        }
+    }
+
+    private func hover(_ panels: [CaptureOverlayPanel]) {
+        let pointer = pointerLocation()
+        for panel in panels {
+            panel.overlayView?.hover(at: panel.localPoint(fromGlobal: pointer))
+        }
+    }
+
+    private func stopPointerEvents() {
+        stopObservingPointerEvents?()
+        stopObservingPointerEvents = nil
+    }
+
     private func retire(_ panels: [CaptureOverlayPanel]) {
         for panel in panels {
             // An alert shown as a sheet ends with its overlay.
@@ -258,9 +341,10 @@ private final class CaptureOverlayPanel: NSPanel {
         // the live screen, then the frozen frame covers it at native resolution.
         isOpaque = false
         backgroundColor = .clear
-        // A transparent window lets clicks through where it is fully clear, as
-        // inside a selection drawn before the frame arrives; keep them here.
-        ignoresMouseEvents = false
+        // Until its frozen frame is attached the overlay lets the mouse through: a window
+        // taking the mouse under the pointer makes the app there drop its hover content
+        // before the frame is taken. `commit` takes the mouse, clear areas included.
+        ignoresMouseEvents = true
         // The default window-open animation starts the panel slightly smaller than
         // the screen and grows it over several frames; the overlay must cover at once.
         animationBehavior = .none
@@ -352,8 +436,6 @@ private final class CaptureOverlayView: NSView {
     private var snapped: CGRect?
     /// A click made before the window list arrived; resolved when it does.
     private var clickBeforeSnapRegions: CGPoint?
-    /// A selection completed before the frozen frame arrived; finished by `attach`.
-    private var completedBeforeFrame: CGRect?
     private var selectionSettled = false
 
     init(
@@ -390,10 +472,6 @@ private final class CaptureOverlayView: NSView {
     func attach(_ display: FrozenCaptureDisplay) {
         geometry = display.geometry
         updateLayers { frameLayer.contents = display.frame.image }
-        if let selection = completedBeforeFrame {
-            completedBeforeFrame = nil
-            finishSelection(selection)
-        }
     }
 
     /// `pointer` is where the pointer is in this view, or `nil` when it is on another display.
@@ -458,14 +536,18 @@ private final class CaptureOverlayView: NSView {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        guard press == nil, !selectionSettled, !selectionLocked, case .ready(let region) = snapRegions else { return }
-        snapped = region(convert(event.locationInWindow, from: nil))
-        updateLayers()
+        hover(at: convert(event.locationInWindow, from: nil))
     }
 
     override func mouseExited(with event: NSEvent) {
-        guard press == nil, !selectionSettled, !selectionLocked, snapped != nil else { return }
-        snapped = nil
+        hover(at: nil)
+    }
+
+    /// Shows the snap region under `point`, in view coordinates, or none when the pointer is not
+    /// over this view.
+    func hover(at point: CGPoint?) {
+        guard press == nil, !selectionSettled, !selectionLocked, case .ready(let region) = snapRegions else { return }
+        snapped = point.map(region)
         updateLayers()
     }
 
@@ -488,7 +570,6 @@ private final class CaptureOverlayView: NSView {
         press = point
         dragStart = nil
         dragCurrent = nil
-        completedBeforeFrame = nil
         clickBeforeSnapRegions = nil
         selectionSettled = false
         if case .ready(let region) = snapRegions { snapped = region(point) }
@@ -568,14 +649,7 @@ private final class CaptureOverlayView: NSView {
         dragCurrent = nil
         snapped = selection
         updateLayers()
-        guard geometry != nil else {
-            completedBeforeFrame = selection
-            return
-        }
-        finishSelection(selection)
-    }
-
-    private func finishSelection(_ selection: CGRect) {
+        // Presses reach the overlay only once its frame is attached (ADR-0013).
         guard let geometry else { return }
         onSelection(
             CaptureCoordinateMapper.pixelPoint(

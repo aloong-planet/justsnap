@@ -125,6 +125,8 @@ extension ProviderApplicationTests {
                 try fixture.shortcuts.fire()
                 try await eventually { try mainScreenOverlay() != nil }
                 let overlay = try #require(try mainScreenOverlay())
+                // Presses reach the overlay once its frozen frame is shown (v1-core::REQ-005/AC-03).
+                try await eventually { try overlayShowsFrozenFrame(overlay) }
                 pumpNativeEvents(overlay)
                 trace.record("overlay-ready", window: overlay)
                 try drag(overlay, from: NSPoint(x: 100, y: 200), to: NSPoint(x: 300, y: 300), trace: trace)
