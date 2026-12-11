@@ -73,15 +73,12 @@ final class CaptureTextInput: NSTextView {
         }
     }
 
-    /// Sets the colour and size the text is typed in, for the text already typed too. The font and the line height
-    /// are the ones the annotation is drawn with.
+    /// Sets the colour and size the text is typed in, for the text already typed too. The font is the one the annotation
+    /// is drawn with.
     func apply(_ style: CaptureAnnotationStyle) {
         self.style = style
         // CTFont and NSFont are the same object, which Core Text hands out as the one type and AppKit takes as the other.
         let font = unsafeBitCast(CaptureAnnotationText.font(width: style.width), to: NSFont.self)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = CaptureAnnotationText.lineHeight(width: style.width)
-        paragraph.maximumLineHeight = CaptureAnnotationText.lineHeight(width: style.width)
         let hex = style.color.hex
         let color = NSColor(
             srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
@@ -89,9 +86,7 @@ final class CaptureTextInput: NSTextView {
             blue: CGFloat(hex & 0xFF) / 255,
             alpha: 1
         )
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: font, .foregroundColor: color, .paragraphStyle: paragraph,
-        ]
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         typingAttributes = attributes
         textStorage?.setAttributes(attributes, range: NSRange(location: 0, length: textStorage?.length ?? 0))
         insertionPointColor = color
@@ -111,10 +106,13 @@ final class CaptureTextInput: NSTextView {
         guard let layoutManager, let textContainer else { return }
         layoutManager.ensureLayout(for: textContainer)
         var used = layoutManager.usedRect(for: textContainer)
-        // A text that ends in a line break has an empty last line, which is where the caret is.
+        // A text that ends in a line break has an empty last line, which is where the caret is. The line is as wide as
+        // the container, so only its height counts.
         let extra = layoutManager.extraLineFragmentRect
-        if !extra.isEmpty { used = used.union(extra) }
-        used.size.height = max(used.height, CaptureAnnotationText.lineHeight(width: style.width))
+        if !extra.isEmpty { used.size.height = max(used.height, extra.maxY) }
+        if let font = typingAttributes[.font] as? NSFont {
+            used.size.height = max(used.height, layoutManager.defaultLineHeight(for: font))
+        }
         // The caret is a point wide and sits after the last character.
         let size = NSSize(
             width: max(used.width + 2, Self.minimumTextWidth) + 2 * Self.padding,

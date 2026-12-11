@@ -10,7 +10,9 @@ import JustSnapCaptureTestSupport
 // (100, H − 300, 300, 200) in local points, as in the overlay tests. Text is typed through the input's
 // NSTextInputClient interface, which is where key events end up; what the overlay shows is read by rendering its layers.
 // Not covered here, checked on the installed build: typing with a real keyboard and an input method into the input,
-// and what the input looks like.
+// and what the input looks like. Also not covered: a press on a second display's overlay adding the text of the input on
+// the first, which needs two displays; the session closure that carries it is the one `commitOpenText()` calls, which
+// the flow tests reach.
 // Keyboard-exclusive: the input is the key window's first responder and the tests read which view has the keyboard.
 @Suite("Capture annotation text input", .serialized, .keyboardExclusive)
 @MainActor
@@ -38,6 +40,83 @@ struct CaptureAnnotationTextInputTests {
         #expect(input.textColor == NSColor(srgbRed: 45 / 255, green: 132 / 255, blue: 196 / 255, alpha: 1))
         #expect(log.frames == selection, "opening an input starts no selection")
         #expect(log.history.isEmpty, "and adds nothing until the text is added")
+    }
+
+    // capture-annotation::REQ-002/AC-05: a box that takes the text, not the screen. An input as wide as the screen would
+    // take every press to its right, which would neither add the text nor open the next input.
+    @Test("the input is a small box that is one line tall when empty and one line taller for each line break")
+    func inputIsAsBigAsItsText() throws {
+        let height = try primaryScreen().frame.height
+        let (controller, panel, _) = try selectedWindow()
+        defer { controller.close() }
+        controller.annotationSettings = CaptureAnnotationSettings(tool: .text, color: .red, width: 2)
+        try click(panel, from: NSPoint(x: 150, y: height - 250), to: NSPoint(x: 150, y: height - 250))
+        let input = try #require(panel.firstResponder as? CaptureTextInput)
+        // The box is as tall as the annotation will be, plus its padding: the engine's box for the text is the truth.
+        func annotationHeight(_ text: String) -> CGFloat {
+            CaptureAnnotation(text: text, at: .zero, style: CaptureAnnotationStyle(color: .red, width: 2)).bounds.height
+        }
+        let padding = 2 * CaptureTextInput.padding
+
+        #expect(input.frame.width < 60, "empty: \(input.frame.width) points wide")
+        #expect(abs(input.frame.height - padding - annotationHeight("a")) <= 1.5, "and one line tall: \(input.frame.height)")
+
+        try type("ab", into: panel)
+        #expect(input.frame.width < 60 && abs(input.frame.height - padding - annotationHeight("a")) <= 1.5)
+
+        try type("\n", into: panel)
+        #expect(input.frame.width < 60, "after a line break it is \(input.frame.width) points wide")
+        #expect(
+            abs(input.frame.height - padding - annotationHeight("a\nb")) <= 1.5,
+            "and two lines tall: \(input.frame.height) points, the annotation's box is \(annotationHeight("a\nb"))"
+        )
+        #expect(input.frame.maxY - CaptureTextInput.padding == height - 250, "hanging from the press point")
+    }
+
+    // capture-annotation::REQ-002/AC-05: the typed text and the annotation it becomes are laid out by two engines, TextKit
+    // and Core Text. For Latin text they agree to the pixel at every size, so adding the text does not move it. (For
+    // Chinese in sizes from 20 points up they do not: the input sits up to 2 points higher; the header of
+    // `CaptureAnnotationText` says so, and no test pins the difference.)
+    @Test(
+        "Latin text is where the input shows it once it is added, at every size",
+        arguments: [(2, "Hello"), (6, "Tq\nHg"), (1, "Hello World\nqp"), (4, "é\nÅ\nTy")]
+    )
+    func addedTextStaysWhereTheInputShowedIt(width: Int, text: String) throws {
+        let scale = 2, size = 240
+        let style = CaptureAnnotationStyle(color: .red, width: width)
+        let anchor = CGPoint(x: 40, y: 150)
+
+        let container = NSView(frame: CGRect(x: 0, y: 0, width: size, height: size))
+        let input = CaptureTextInput(anchor: anchor, style: style)
+        input.drawsBackground = false
+        input.layer?.borderWidth = 0
+        container.addSubview(input)
+        input.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        let colorSpace = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let byteCount = size * scale * size * scale * 4
+        let representation = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: size * scale, pixelsHigh: size * scale, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: size * scale * 4, bitsPerPixel: 32
+        ))
+        representation.size = NSSize(width: size, height: size)
+        container.cacheDisplay(in: container.bounds, to: representation)
+        let shownBytes = try #require(representation.bitmapData)
+        let shown = try ink(of: UnsafeBufferPointer(start: shownBytes, count: byteCount), side: size * scale)
+
+        let context = try #require(CGContext(
+            data: nil, width: size * scale, height: size * scale, bitsPerComponent: 8, bytesPerRow: size * scale * 4,
+            space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+        CaptureAnnotationRenderer.draw(CaptureAnnotation(text: text, at: anchor, style: style), in: context)
+        let drawnBytes = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        let drawn = try ink(of: UnsafeBufferPointer(start: drawnBytes, count: byteCount), side: size * scale)
+
+        // Rows count from the top of the bitmap and are pixels: 2 to a point.
+        for (edge, a, b) in [("top", shown.top, drawn.top), ("bottom", shown.bottom, drawn.bottom),
+                             ("left", shown.left, drawn.left), ("right", shown.right, drawn.right)] {
+            #expect(abs(a - b) <= 1, "the \(edge) edge of the ink: in the input \(a), in the annotation \(b)")
+        }
     }
 
     // capture-annotation::REQ-002/AC-01
@@ -89,17 +168,15 @@ struct CaptureAnnotationTextInputTests {
     }
 
     // capture-annotation::REQ-002/AC-05
-    @Test(
-        "text that is empty or only spaces is dropped, whichever way the input is closed",
-        arguments: CommitRoute.allCases, ["", "   ", "\n \t"]
-    )
-    func emptyTextIsDropped(route: CommitRoute, typed: String) throws {
+    // What counts as empty is the size rule's (`textNeedsSomethingToShow`); here each way of closing the input must reach it.
+    @Test("text that is only spaces is dropped, whichever way the input is closed", arguments: CommitRoute.allCases)
+    func spacesOnlyTextIsDropped(route: CommitRoute) throws {
         let height = try primaryScreen().frame.height
         let (controller, panel, log) = try selectedWindow()
         defer { controller.close() }
         controller.annotationSettings = CaptureAnnotationSettings(tool: .text, color: .red, width: 4)
         try click(panel, from: NSPoint(x: 150, y: height - 250), to: NSPoint(x: 150, y: height - 250))
-        if !typed.isEmpty { try type(typed, into: panel) }
+        try type("   ", into: panel)
         panel.makeKey()
 
         try route.perform(on: controller, panel: panel, height: height)
@@ -309,9 +386,17 @@ enum CommitRoute: CaseIterable, CustomTestStringConvertible {
     }
 }
 
-/// Types text into the key window's first responder, as the keyboard does: through its text input interface.
-@MainActor
-private func type(_ text: String, into window: NSWindow) throws {
-    let responder = try #require(window.firstResponder as? NSTextInputClient, "an input has the keyboard")
-    responder.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+
+/// The box of the pixels that have ink in a square bitmap of 4 bytes a pixel, whose fourth byte is the alpha.
+private func ink(of bytes: UnsafeBufferPointer<UInt8>, side: Int) throws -> (top: Int, bottom: Int, left: Int, right: Int) {
+    var top = Int.max, bottom = -1, left = Int.max, right = -1
+    for y in 0..<side {
+        for x in 0..<side where bytes[(y * side + x) * 4 + 3] > 60 {
+            top = min(top, y); bottom = max(bottom, y); left = min(left, x); right = max(right, x)
+        }
+    }
+    guard bottom >= 0 else { throw InkError.none }
+    return (top, bottom, left, right)
 }
+
+private enum InkError: Error { case none }

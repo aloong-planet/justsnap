@@ -173,6 +173,13 @@ struct NoWindows: CaptureWindowListing {
     func captureWindowSnapshot() async -> CaptureWindowSnapshot? { nil }
 }
 
+/// Types text into the key window's first responder, as the keyboard does: through its text input interface.
+@MainActor
+func type(_ text: String, into window: NSWindow) throws {
+    let responder = try #require(window.firstResponder as? NSTextInputClient, "an input has the keyboard")
+    responder.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+}
+
 /// An overlay with window A selected, the pixel scale of the screen so that handles exist.
 @MainActor
 func selectedWindow() throws -> (FrozenCaptureOverlayController, NSWindow, SelectionLog) {

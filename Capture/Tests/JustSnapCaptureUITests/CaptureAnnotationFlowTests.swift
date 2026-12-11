@@ -132,7 +132,7 @@ struct CaptureAnnotationFlowTests {
             flow.annotationSettings = CaptureAnnotationSettings(tool: tool, color: .red, width: 3)
             try click(overlay, from: press, to: press)
             if tool == .text {
-                try typeIntoOverlayInput("Tq", overlay)
+                try type("Tq", into: overlay)
                 flow.annotationSettings.tool = nil
             }
 
@@ -183,7 +183,7 @@ struct CaptureAnnotationFlowTests {
             try drag(overlay, from: NSPoint(x: 100, y: 200), to: NSPoint(x: 300, y: 300))
             flow.annotationSettings = CaptureAnnotationSettings(tool: .text, color: .red, width: 6)
             try click(overlay, from: NSPoint(x: 150, y: 280), to: NSPoint(x: 150, y: 280))
-            try typeIntoOverlayInput("T", overlay)
+            try type("T", into: overlay)
             let plain = try #require(await flow.currentSelectionPNG())
 
             let annotated = try #require(await flow.currentAnnotatedSelectionPNG())
@@ -273,11 +273,4 @@ private func makeWhiteDisplay(id: UInt32, screen: NSScreen, stripes: Bool = fals
         ),
         frame: FrozenDisplayFrame(image: context.makeImage()!)
     )
-}
-
-/// Types into the input that has the keyboard on the overlay, as the keyboard does.
-@MainActor
-private func typeIntoOverlayInput(_ text: String, _ overlay: NSWindow) throws {
-    let input = try #require(overlay.firstResponder as? NSTextInputClient, "an input has the keyboard")
-    input.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
 }

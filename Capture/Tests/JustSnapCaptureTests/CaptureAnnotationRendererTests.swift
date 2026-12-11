@@ -384,24 +384,53 @@ struct CaptureAnnotationTextTests {
     private static let red = [226, 59, 59, 255]
     private static let white = [255, 255, 255, 255]
 
-    // capture-annotation::REQ-002/AC-04, capture-annotation::REQ-004/AC-01
-    @Test("a number is a disc of radius 10 + width points in the chosen colour, scaled by the display's scale")
-    func numberIsAFilledCircle() throws {
-        // Width 3: the radius is 13 points, 26 pixels, round the pixel (50, 40) = the point (35, 40).
+    // capture-annotation::REQ-002/AC-04, capture-annotation::REQ-001/AC-04, capture-annotation::REQ-004/AC-01
+    @Test(
+        "a number is a disc of radius 10 + width points in the chosen colour, scaled by the display's scale",
+        arguments: [(CaptureAnnotationColor.red, 3), (.blue, 1), (.purple, 6)]
+    )
+    func numberIsAFilledCircle(color: CaptureAnnotationColor, width: Int) throws {
+        // The radius is 10 + width points, 2 pixels to a point, round the pixel (50, 40) = the point (35, 40).
+        let radius = 2 * (10 + width)
         let number = CaptureAnnotation(
-            tool: .number, at: CGPoint(x: 35, y: 40), style: CaptureAnnotationStyle(color: .red, width: 3), number: 8
+            tool: .number, at: CGPoint(x: 35, y: 40), style: CaptureAnnotationStyle(color: color, width: width), number: 8
+        )
+        let expected = [Int(color.hex >> 16) & 0xFF, Int(color.hex >> 8) & 0xFF, Int(color.hex) & 0xFF, 255]
+
+        let image = try PNGPixels(png: try render([number]))
+
+        // On the disc, clear of the digit (which stands in the middle) and of the edge: 8 pixels in from it.
+        let inside = radius - 8, diagonalInside = Int(Double(inside) * 0.7)
+        for (dx, dy) in [(-inside, 0), (inside, 0), (0, -inside), (0, inside), (diagonalInside, diagonalInside), (-diagonalInside, -diagonalInside)] {
+            #expect(image.pixel(x: 50 + dx, y: 40 + dy) == expected, "on the disc at \(dx), \(dy)")
+        }
+        // Just outside the radius, in each direction, and where the corner of the disc's box is, which a square would fill.
+        let outside = radius + 3, diagonalOutside = Int(Double(radius) * 0.8)
+        for (dx, dy) in [(-outside, 0), (outside, 0), (0, -outside), (0, outside), (diagonalOutside, diagonalOutside), (-diagonalOutside, -diagonalOutside)] {
+            #expect(image.pixel(x: 50 + dx, y: 40 + dy) == Self.white, "off the disc at \(dx), \(dy)")
+        }
+    }
+
+    // capture-annotation::REQ-002/AC-04: bold white type 1.1 × the radius points. A 1 is as high as a capital, which is
+    // 0.705 of the type size for the system font; the pixels it covers are counted to within the edge's softness.
+    @Test(
+        "the number's type is 1.1 × the circle's radius, so a 1 is as high as a capital of that size",
+        arguments: [(1, 17.1), (2, 18.6), (6, 24.8)]
+    )
+    func digitSizeFollowsTheRadius(width: Int, capitalPixels: Double) throws {
+        let number = CaptureAnnotation(
+            tool: .number, at: CGPoint(x: 35, y: 40), style: CaptureAnnotationStyle(color: .red, width: width), number: 1
         )
 
         let image = try PNGPixels(png: try render([number]))
 
-        // On the disc, clear of the digit (which stands in the middle) and of the edge.
-        for (x, y) in [(50 - 20, 40), (50 + 20, 40), (50, 40 - 20), (50, 40 + 20), (50 + 14, 40 + 14), (50 - 14, 40 - 14)] {
-            #expect(image.pixel(x: x, y: y) == Self.red, "on the disc at \(x), \(y)")
+        // The digit's ink is white (green well above the disc's), in the middle of the disc.
+        let radius = 2 * (10 + width)
+        let rows = ((40 - radius + 3)...(40 + radius - 3)).filter { row in
+            (50 - 8...50 + 8).contains { image.pixel(x: $0, y: row)[1] > 150 }
         }
-        // Just outside the radius, in each direction, and at the corner of the disc's box, which a square would fill.
-        for (x, y) in [(50 - 29, 40), (50 + 29, 40), (50, 40 - 29), (50, 40 + 29), (50 + 22, 40 + 22), (50 - 22, 40 - 22)] {
-            #expect(image.pixel(x: x, y: y) == Self.white, "off the disc at \(x), \(y)")
-        }
+        let height = Double((rows.last ?? 0) - (rows.first ?? 0) + 1)
+        #expect(height >= capitalPixels - 0.6 && height <= capitalPixels + 1.3, "the 1 is \(height) pixels high; a capital is \(capitalPixels)")
     }
 
     // capture-annotation::REQ-002/AC-04: the digit is white, and stands in the middle of the circle.

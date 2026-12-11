@@ -5,19 +5,16 @@ import Foundation
 /// How typed text and a number's digits are set, measured and drawn with CoreText (capture-annotation::REQ-002/AC-04
 /// and capture-annotation::REQ-002/AC-05).
 ///
-/// The overlay's text input takes its font and line height from `font(width:)` and `lineHeight(width:)`, so the text
-/// is laid out as the annotation it becomes is drawn, and what the overlay shows is what the PNG has.
+/// The overlay's text input takes its font from `font(width:)`, so the text it shows is set in the face and size the
+/// annotation it becomes is drawn in, and the overlay and the PNG both draw through `draw`. TextKit, which lays out the
+/// input, and Core Text, which lays out the annotation, agree on where every line of Latin text goes at every size and on
+/// where a line of Chinese goes up to 18 points; a line of Chinese in a larger size sits up to about 2 points higher
+/// in the input than in the annotation, and each further line about 2 points higher still (measured, widths 4 to 6).
 public enum CaptureAnnotationText {
     /// The system font at 12 + 2 × width points, the size of typed text.
     public static func font(width: Int) -> CTFont {
         CTFontCreateUIFontForLanguage(.system, CaptureAnnotation.textFontSize(width: width), nil)
             ?? CTFontCreateWithName("Helvetica" as CFString, CaptureAnnotation.textFontSize(width: width), nil)
-    }
-
-    /// The height of a line of typed text: the font's ascent, descent and leading.
-    public static func lineHeight(width: Int) -> CGFloat {
-        let font = font(width: width)
-        return CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
     }
 
     /// The box the text takes when each line is as long as it is typed, whole points up.
@@ -46,7 +43,7 @@ public enum CaptureAnnotationText {
         let font = CTFontCreateUIFontForLanguage(.emphasizedSystem, radius * 1.1, nil)
             ?? CTFontCreateWithName("Helvetica-Bold" as CFString, radius * 1.1, nil)
         let line = CTLineCreateWithAttributedString(attributed(
-            String(number), font: font, color: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1), lineHeight: nil
+            String(number), font: font, color: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
         ))
         let width = CTLineGetTypographicBounds(line, nil, nil, nil)
         context.saveGState()
@@ -57,9 +54,7 @@ public enum CaptureAnnotationText {
     }
 
     private static func framesetter(for text: String, style: CaptureAnnotationStyle) -> CTFramesetter {
-        CTFramesetterCreateWithAttributedString(attributed(
-            text, font: font(width: style.width), color: style.color.cgColor, lineHeight: lineHeight(width: style.width)
-        ))
+        CTFramesetterCreateWithAttributedString(attributed(text, font: font(width: style.width), color: style.color.cgColor))
     }
 
     private static func measure(_ framesetter: CTFramesetter) -> CGSize {
@@ -69,25 +64,13 @@ public enum CaptureAnnotationText {
         return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
     }
 
-    /// `lineHeight` fixes every line's height, so that CoreText and the text input lay lines out alike.
-    private static func attributed(_ text: String, font: CTFont, color: CGColor, lineHeight: CGFloat?) -> CFAttributedString {
+    private static func attributed(_ text: String, font: CTFont, color: CGColor) -> CFAttributedString {
         // The attributes are set one by one on a Core Foundation string, so no value passes through a Swift dictionary.
         let string = CFAttributedStringCreateMutable(nil, 0)!
         CFAttributedStringReplaceString(string, CFRange(location: 0, length: 0), text as CFString)
         let range = CFRange(location: 0, length: CFAttributedStringGetLength(string))
         CFAttributedStringSetAttribute(string, range, kCTFontAttributeName, font)
         CFAttributedStringSetAttribute(string, range, kCTForegroundColorAttributeName, color)
-        if var height = lineHeight {
-            withUnsafeMutablePointer(to: &height) { pointer in
-                let settings = [
-                    CTParagraphStyleSetting(spec: .minimumLineHeight, valueSize: MemoryLayout<CGFloat>.size, value: pointer),
-                    CTParagraphStyleSetting(spec: .maximumLineHeight, valueSize: MemoryLayout<CGFloat>.size, value: pointer),
-                ]
-                CFAttributedStringSetAttribute(
-                    string, range, kCTParagraphStyleAttributeName, CTParagraphStyleCreate(settings, settings.count)
-                )
-            }
-        }
         return string
     }
 }
