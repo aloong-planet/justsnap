@@ -33,6 +33,7 @@ private final class HarnessApplicationDelegate: NSObject, NSApplicationDelegate 
 private struct HarnessRoot: View {
     let mode: HarnessMode
     @StateObject private var toolbarState = CaptureToolbarState(targetLanguageCode: "zh-Hans")
+    @StateObject private var annotationState = CaptureAnnotationToolbarState()
     @StateObject private var resultBoxState = HarnessResultBox.state()
 
     @ViewBuilder
@@ -50,6 +51,7 @@ private struct HarnessRoot: View {
                         }
                     CaptureOperationToolbar(
                         state: toolbarState,
+                        annotation: annotationState,
                         targetLanguages: [
                             TargetLanguageOption(
                                 code: "zh-Hans",

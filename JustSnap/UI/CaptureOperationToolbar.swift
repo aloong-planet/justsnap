@@ -37,6 +37,7 @@ public final class CaptureToolbarState: ObservableObject {
 
 public struct CaptureOperationToolbar: View {
     @ObservedObject private var state: CaptureToolbarState
+    @ObservedObject private var annotation: CaptureAnnotationToolbarState
     private let targetLanguages: [TargetLanguageOption]
     private let onStart: (WorkspaceOperationKind) -> Void
     private let onTargetLanguageChange: (String) -> Void
@@ -46,6 +47,7 @@ public struct CaptureOperationToolbar: View {
 
     public init(
         state: CaptureToolbarState,
+        annotation: CaptureAnnotationToolbarState,
         targetLanguages: [TargetLanguageOption],
         onStart: @escaping (WorkspaceOperationKind) -> Void,
         onTargetLanguageChange: @escaping (String) -> Void,
@@ -54,6 +56,7 @@ public struct CaptureOperationToolbar: View {
         onCancel: @escaping () -> Void
     ) {
         self.state = state
+        self.annotation = annotation
         self.targetLanguages = targetLanguages
         self.onStart = onStart
         self.onTargetLanguageChange = onTargetLanguageChange
@@ -71,13 +74,19 @@ public struct CaptureOperationToolbar: View {
                 onTargetLanguageChange: onTargetLanguageChange
             )
             Divider().frame(height: 19)
-            iconButton(JustSnapStrings.copyImage, enabled: !state.isRequestRunning, action: onCopy) {
+            CaptureAnnotationControls(state: annotation)
+            Divider().frame(height: 19)
+            CaptureToolbarIconButton(
+                label: JustSnapStrings.copyImage, isEnabled: !state.isRequestRunning, action: onCopy
+            ) {
                 JustSnapIcon.copy.image
             }
-            iconButton(JustSnapStrings.saveImage, enabled: !state.isRequestRunning, action: onSave) {
+            CaptureToolbarIconButton(
+                label: JustSnapStrings.saveImage, isEnabled: !state.isRequestRunning, action: onSave
+            ) {
                 FloppyDiskIcon()
             }
-            iconButton(JustSnapStrings.cancel, enabled: true, action: onCancel) {
+            CaptureToolbarIconButton(label: JustSnapStrings.cancel, isEnabled: true, action: onCancel) {
                 JustSnapIcon.close.image
             }
         }
@@ -99,28 +108,38 @@ public struct CaptureOperationToolbar: View {
         .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
         .fixedSize()
     }
+}
 
-    private func iconButton<Icon: View>(
-        _ label: String,
-        enabled: Bool,
-        action: @escaping () -> Void,
-        @ViewBuilder icon: () -> Icon
-    ) -> some View {
+/// An icon button of the capture toolbar: a fixed box, the icon centred in it, no background until hovered.
+/// The selected state (an annotation tool in use) reads as the current operation does.
+struct CaptureToolbarIconButton<Icon: View>: View {
+    let label: String
+    let isEnabled: Bool
+    var isSelected = false
+    /// The icon's own box: 13 points for the symbols, bigger for icons drawn on a larger grid.
+    var iconSize: CGFloat = 13
+    let action: () -> Void
+    @ViewBuilder let icon: () -> Icon
+
+    var body: some View {
         Button(action: action) {
             icon()
-                .frame(width: 13, height: 13)
+                .frame(width: iconSize, height: iconSize)
                 .frame(
                     width: JustSnapUIConstants.toolbarControlHeight,
                     height: JustSnapUIConstants.toolbarControlHeight
                 )
-                .foregroundStyle(enabled ? JustSnapTheme.primaryText : JustSnapTheme.tertiaryText)
+                .foregroundStyle(
+                    !isEnabled ? JustSnapTheme.tertiaryText : isSelected ? JustSnapTheme.accent : JustSnapTheme.primaryText
+                )
         }
         // The style makes the whole box take the press, not only the icon's drawn pixels: the floppy
         // disk is a thin outline that a press would mostly miss.
-        .buttonStyle(CaptureToolbarButtonStyle(kind: .icon))
-        .disabled(!enabled)
+        .buttonStyle(CaptureToolbarButtonStyle(kind: .icon, isCurrent: isSelected))
+        .disabled(!isEnabled)
         .help(label)
         .accessibilityLabel(label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

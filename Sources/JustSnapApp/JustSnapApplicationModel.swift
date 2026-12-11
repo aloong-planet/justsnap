@@ -110,6 +110,14 @@ final class JustSnapApplicationModel: ObservableObject {
     private var confirmedSelectionFrame: CGRect?
     private var confirmedSelectionScreen: NSScreen?
     private lazy var captureToolbarState = CaptureToolbarState(targetLanguageCode: selectedTargetLanguageCode)
+    /// The toolbar's annotation group; the capture flow owns the annotations themselves (ADR-0022).
+    private lazy var captureAnnotationState: CaptureAnnotationToolbarState = {
+        let state = CaptureAnnotationToolbarState()
+        state.onSettingsChange = { [weak self] in self?.captureFlow.annotationSettings = $0 }
+        state.onUndo = { [weak self] in self?.captureFlow.undoAnnotation() }
+        state.onRedo = { [weak self] in self?.captureFlow.redoAnnotation() }
+        return state
+    }()
     private var shortcutCoordinator: GlobalShortcutCoordinator?
     private var pasteShortcutCoordinator: GlobalShortcutCoordinator?
     private var cleanupTask: Task<Void, Never>?
@@ -1268,6 +1276,10 @@ final class JustSnapApplicationModel: ObservableObject {
             },
             onSelectionFailed: { [weak self] in
                 await self?.cancelCapture(generation: generation)
+            },
+            onAnnotationHistoryChange: { [weak self] history in
+                guard let self, activeCaptureGeneration == generation else { return }
+                captureAnnotationState.history = history
             }
         )
         let result = await captureFlow.start(
@@ -1281,6 +1293,9 @@ final class JustSnapApplicationModel: ObservableObject {
                 activeCaptureGeneration = generation
                 captureRequest = nil
                 captureToolbarController.hide()
+                // A capture starts with no tool selected and the default colour and width; the flow's new
+                // annotations start so too (capture-annotation::REQ-001/AC-05).
+                captureAnnotationState.reset()
                 if let workspaceToRetire = request.workspaceToRetire,
                    workspaceSession === workspaceToRetire {
                     resetResultSurfaces()
@@ -1389,8 +1404,9 @@ final class JustSnapApplicationModel: ObservableObject {
     ) {
         guard let generation = activeCaptureGeneration else { return }
         captureToolbarState.targetLanguageCode = selectedTargetLanguageCode
+        // Extract and Translate send the capture without annotations (ADR-0022).
         let startOperation: (WorkspaceOperationKind) -> Void = { [weak self] operation in
-            self?.runCaptureAction(generation: generation) { png in
+            self?.runCaptureAction(generation: generation, image: .original) { png in
                 self?.handleOperationPress(operation, originalPNG: png)
             }
         }
@@ -1408,16 +1424,17 @@ final class JustSnapApplicationModel: ObservableObject {
         captureToolbarController.show(
             content: CaptureOperationToolbar(
                 state: captureToolbarState,
+                annotation: captureAnnotationState,
                 targetLanguages: targetLanguageOptions,
                 onStart: startOperation,
                 onTargetLanguageChange: changeLanguage,
                 onCopy: { [weak self] in
-                    self?.runCaptureAction(generation: generation) { png in
+                    self?.runCaptureAction(generation: generation, image: .annotated) { png in
                         await self?.copyCapturedImage(png, generation: generation)
                     }
                 },
                 onSave: { [weak self] in
-                    self?.runCaptureAction(generation: generation) { png in
+                    self?.runCaptureAction(generation: generation, image: .annotated) { png in
                         await self?.saveCapturedImage(png, generation: generation)
                     }
                 },
@@ -1430,13 +1447,28 @@ final class JustSnapApplicationModel: ObservableObject {
         )
     }
 
+    /// Which picture of the selection a toolbar action works on.
+    private enum CaptureActionImage {
+        /// The Capture, without annotations: what is sent to the model and stored (ADR-0022).
+        case original
+        /// The Capture with the annotations drawn in: what Copy and Save produce (capture-annotation::REQ-004/AC-01).
+        case annotated
+    }
+
     /// Runs a toolbar action with the crop of the selection as it is now, after any adjustment still
     /// being cropped. One action at a time: clicks while one runs are ignored.
-    private func runCaptureAction(generation: UUID, _ action: @escaping @MainActor (Data) async -> Void) {
+    private func runCaptureAction(
+        generation: UUID,
+        image: CaptureActionImage,
+        _ action: @escaping @MainActor (Data) async -> Void
+    ) {
         guard activeCaptureGeneration == generation, !captureActionInProgress else { return }
         captureActionInProgress = true
         Task {
-            let png = await captureFlow.currentSelectionPNG()
+            let png = switch image {
+            case .original: await captureFlow.currentSelectionPNG()
+            case .annotated: await captureFlow.currentAnnotatedSelectionPNG()
+            }
             if activeCaptureGeneration == generation, let png {
                 await action(png)
             }

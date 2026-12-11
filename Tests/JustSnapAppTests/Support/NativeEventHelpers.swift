@@ -224,9 +224,7 @@ func settleToolbarAction(_ toolbar: NSWindow) async {
 func translateLabelInk(_ toolbar: NSWindow) throws -> CGFloat {
     pumpNativeEvents(toolbar)
     let view = try requireFixture(toolbar.contentView)
-    let size = JustSnapUIConstants.toolbarControlHeight
-    let gap = JustSnapUIConstants.toolbarControlGap
-    let right = view.bounds.maxX - JustSnapUIConstants.toolbarPadding - 3 * size - 3 * gap - 1 - gap
+    let right = operationsRightEdge(in: view.bounds)
     let bitmap = try requireFixture(view.bitmapImageRepForCachingDisplay(in: view.bounds))
     view.cacheDisplay(in: view.bounds, to: bitmap)
     let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
@@ -240,14 +238,21 @@ func translateLabelInk(_ toolbar: NSWindow) throws -> CGFloat {
     return try requireFixture(levels.max()) - (try requireFixture(levels.min()))
 }
 
+/// Where the toolbar's operation controls end, counted from its right end: padding, the three icon boxes and
+/// their gaps, the divider and its gaps, then the annotation group and the divider before it.
+func operationsRightEdge(in bounds: CGRect) -> CGFloat {
+    let size = JustSnapUIConstants.toolbarControlHeight
+    let gap = JustSnapUIConstants.toolbarControlGap
+    let annotationGroup = CaptureAnnotationToolbarMetrics.width() + gap + 1 + gap
+    return bounds.maxX - JustSnapUIConstants.toolbarPadding - 3 * size - 3 * gap - 1 - gap - annotationGroup
+}
+
 /// Opens the language list and presses a language's row where it renders.
 @MainActor
 func chooseLanguage(_ code: String, in toolbar: NSWindow) async throws {
     pumpNativeEvents(toolbar)
     let bounds = try requireFixture(toolbar.contentView).bounds
-    let size = JustSnapUIConstants.toolbarControlHeight
-    let gap = JustSnapUIConstants.toolbarControlGap
-    let right = bounds.maxX - JustSnapUIConstants.toolbarPadding - 3 * size - 3 * gap - 1 - gap
+    let right = operationsRightEdge(in: bounds)
     try click(toolbar, at: NSPoint(x: right - 8, y: bounds.midY))
     var popover: NSWindow?
     try await eventually {
@@ -282,9 +287,7 @@ func chooseLanguage(_ code: String, in toolbar: NSWindow) async throws {
 func clickTranslate(_ toolbar: NSWindow) async throws {
     pumpNativeEvents(toolbar)
     let bounds = try requireFixture(toolbar.contentView).bounds
-    let size = JustSnapUIConstants.toolbarControlHeight
-    let gap = JustSnapUIConstants.toolbarControlGap
-    let right = bounds.maxX - JustSnapUIConstants.toolbarPadding - 3 * size - 3 * gap - 1 - gap
+    let right = operationsRightEdge(in: bounds)
     try click(toolbar, at: NSPoint(x: right - 70, y: bounds.midY))
     await settleToolbarAction(toolbar)
 }
@@ -468,6 +471,85 @@ func withResultFixture(
     }
 }
 
+/// Runs a capture-ready model that may make image requests, on a synthetic display of `pixelScale` pixels per
+/// point, and hands the display to the test so it can compute what a crop of it must be.
+@MainActor
+func withAnnotationFixture(
+    pixelScale: CGFloat = 2,
+    _ body: @MainActor (ApplicationFixture, JustSnapApplicationModel, FrozenCaptureDisplay) async throws -> Void
+) async throws {
+    try await withFixture { fixture in
+        fixture.permissionGranted = true
+        let display = try syntheticDisplay(pixelScale: pixelScale)
+        await fixture.capture.provide(display)
+        fixture.displayGeometries = [display.geometry]
+        await fixture.http.allowImageRequests()
+        try await fixture.withModel { model in
+            try await makeCaptureReady(model, key: "fixture-annotation-key")
+            try await body(fixture, model, display)
+        }
+    }
+}
+
+/// The Capture of a selection given in the overlay's points: the display's frozen frame cropped as the app crops it.
+func expectedCapture(of selection: CGRect, on display: FrozenCaptureDisplay) async throws -> Data {
+    let corners = [CGPoint(x: selection.minX, y: selection.minY), CGPoint(x: selection.maxX, y: selection.maxY)].map {
+        CaptureCoordinateMapper.pixelPoint(
+            fromLocalAppKitPoint: CapturePoint(x: $0.x, y: $0.y), geometry: display.geometry
+        )
+    }
+    let pixels = CaptureSelectionSession.integralRect(from: corners[0], to: corners[1], geometry: display.geometry)
+    return try await SRGBPNGCropper().cropPNG(frame: display.frame, displayID: display.geometry.displayID, pixelRect: pixels)
+}
+
+/// Where one control of the toolbar's annotation group is, counted from the toolbar's right end.
+@MainActor
+func annotationControlCenter(_ item: CaptureAnnotationToolbarItem, in toolbar: NSWindow) throws -> NSPoint {
+    let bounds = try requireFixture(toolbar.contentView).bounds
+    let gap = JustSnapUIConstants.toolbarControlGap
+    let items = CaptureAnnotationToolbarItem.group
+    let index = try requireFixture(items.firstIndex(of: item))
+    let groupLeft = operationsRightEdge(in: bounds) + gap + 1 + gap
+    let before = items[..<index].map { CaptureAnnotationToolbarMetrics.width(of: $0) + gap }.reduce(0, +)
+    return NSPoint(
+        x: groupLeft + before + CaptureAnnotationToolbarMetrics.width(of: item) / 2,
+        y: bounds.midY
+    )
+}
+
+/// Presses a control of the toolbar's annotation group.
+@MainActor
+func pressAnnotationControl(_ item: CaptureAnnotationToolbarItem, in toolbar: NSWindow) async throws {
+    pumpNativeEvents(toolbar)
+    try click(toolbar, at: try annotationControlCenter(item, in: toolbar))
+    await settleToolbarAction(toolbar)
+}
+
+/// A command-key press, delivered as the application delivers it: through `NSApp` to the key window.
+@MainActor
+func pressCommandKey(_ key: String, in window: NSWindow) throws {
+    NSApp.sendEvent(try requireFixture(NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [.command],
+        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+        characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: key == "z" ? 6 : 16
+    )))
+}
+
+/// Red, green, blue and alpha of a pixel of a PNG, rows counted from the top.
+func pngPixel(_ png: Data, x: Int, y: Int) throws -> [Int] {
+    let source = try requireFixture(CGImageSourceCreateWithData(png as CFData, nil))
+    let image = try requireFixture(CGImageSourceCreateImageAtIndex(source, 0, nil))
+    var buffer = [UInt8](repeating: 0, count: image.width * image.height * 4)
+    let context = try requireFixture(CGContext(
+        data: &buffer, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+        space: try requireFixture(CGColorSpace(name: CGColorSpace.sRGB)),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ))
+    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    let offset = (y * image.width + x) * 4
+    return buffer[offset..<offset + 4].map(Int.init)
+}
+
 /// Runs a capture-ready model whose window list holds one window at local (200, 150, 300, 200)
 /// of the main screen, given to the list in global top-left coordinates.
 @MainActor
@@ -581,12 +663,22 @@ func overlayShowsFrozenFrame(_ window: NSWindow) throws -> Bool {
     return alpha == 255
 }
 
-func syntheticDisplay() throws -> FrozenCaptureDisplay {
+/// The frozen display of the main screen: white, at the screen's pixel scale, or at `pixelScale` pixels per point
+/// when a test needs a scale the screen on this machine does not have (the CI display is 1x).
+func syntheticDisplay(pixelScale: CGFloat? = nil) throws -> FrozenCaptureDisplay {
     let screen = try #require(NSScreen.main)
     let number = try #require(screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)
-    let geometry = try #require(currentCaptureDisplayGeometry(
+    let natural = try #require(currentCaptureDisplayGeometry(
         for: number.uint32Value, pointPixelScale: Float(screen.backingScaleFactor)
     ))
+    let geometry = pixelScale.map {
+        CaptureDisplayGeometry(
+            displayID: natural.displayID, logicalX: natural.logicalX, logicalY: natural.logicalY,
+            logicalWidth: natural.logicalWidth, logicalHeight: natural.logicalHeight,
+            pixelWidth: Int(natural.logicalWidth * $0), pixelHeight: Int(natural.logicalHeight * $0),
+            rotationDegrees: natural.rotationDegrees
+        )
+    } ?? natural
     let context = try #require(CGContext(data: nil, width: geometry.pixelWidth, height: geometry.pixelHeight,
         bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))

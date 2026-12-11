@@ -331,8 +331,11 @@ struct CaptureToolbarIconButtonTests {
     @Test("the toolbar shows no Provider or model")
     func toolbarShowsNoProviderOrModel() throws {
         let hosting = NSHostingView(rootView: toolbar(state: CaptureToolbarState(targetLanguageCode: "zh-Hans"), presses: PressLog()))
-        // Extract, Translate and the abbreviation with its chevron, then Copy, Save and Close, without a model label.
-        #expect(hosting.fittingSize.width < 300, "width \(hosting.fittingSize.width)")
+        // Extract, Translate and the abbreviation with its chevron, then Copy, Save and Close, without a model label:
+        // the annotation group and its divider and gap are not part of that.
+        let annotationGroup = CaptureAnnotationToolbarMetrics.width() + JustSnapUIConstants.toolbarControlGap + 1
+            + JustSnapUIConstants.toolbarControlGap
+        #expect(hosting.fittingSize.width - annotationGroup < 300, "width \(hosting.fittingSize.width)")
     }
 
     // The Copy symbol is 13 pt wide and 16 pt tall at the toolbar's 13 pt symbol size; a square is
@@ -369,6 +372,7 @@ private final class PressLog {
 @MainActor
 private func toolbar(
     state: CaptureToolbarState,
+    annotation: CaptureAnnotationToolbarState = CaptureAnnotationToolbarState(),
     presses: PressLog,
     languages: [TargetLanguageOption] = [
         TargetLanguageOption(code: "en", name: "English"),
@@ -377,6 +381,7 @@ private func toolbar(
 ) -> CaptureOperationToolbar {
     CaptureOperationToolbar(
         state: state,
+        annotation: annotation,
         targetLanguages: languages,
         onStart: { presses.names.append($0 == .extract ? "extract" : "translate") },
         onTargetLanguageChange: { presses.names.append("language \($0)") },
@@ -386,13 +391,15 @@ private func toolbar(
     )
 }
 
-/// The combined button's right edge: padding, three icon boxes, their gaps, the 1 pt divider and its gaps.
+/// The combined button's right edge: padding, three icon boxes, their gaps, the 1 pt divider and its gaps,
+/// and before them the annotation group with its own divider.
 @MainActor
 private func translateControlRightEdge(_ window: NSWindow) -> CGFloat {
     let bounds = window.contentView?.bounds ?? .zero
     let size = JustSnapUIConstants.toolbarControlHeight
     let gap = JustSnapUIConstants.toolbarControlGap
-    return bounds.maxX - JustSnapUIConstants.toolbarPadding - 3 * size - 3 * gap - 1 - gap
+    let annotationGroup = CaptureAnnotationToolbarMetrics.width() + gap + 1 + gap
+    return bounds.maxX - JustSnapUIConstants.toolbarPadding - 3 * size - 3 * gap - 1 - gap - annotationGroup
 }
 
 @MainActor

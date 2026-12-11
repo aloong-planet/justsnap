@@ -3,8 +3,10 @@ import JustSnapCore
 
 // SF Symbols are centralized here so icon geometry stays native and no view
 // substitutes text, Unicode glyphs, or emoji for interface icons.
-// The explicitly approved Provider identity monograms below are the sole
-// exception: they reproduce the prototype's labels, not generic action icons.
+// Two explicitly approved exceptions follow:
+// - The Provider identity monograms below reproduce the prototype's labels, not generic action icons.
+// - The capture toolbar's annotation icons are Lucide's, the ones the Transfer app uses: the user asked for
+//   them by name ("including the icons", capture-annotation::REQ-001/AC-02). See `LibraryIcon`.
 enum JustSnapIcon: String {
     case extract = "text.alignleft"
     case translate = "character.book.closed"
@@ -137,3 +139,85 @@ struct FloppyDiskIcon: View {
     }
 }
 
+/// Icons of an icon library, drawn from the library's own published geometry instead of an SF Symbol: the
+/// capture toolbar's annotation icons (capture-annotation::REQ-001/AC-02), which are the Lucide icons the
+/// Transfer app shows.
+///
+/// Each icon is the elements of the library's SVG file on its 24 × 24 grid, copied as published and drawn
+/// with CoreGraphics through `SVGPathData`. Loading the SVG as an `NSImage` would be less code, but it was only
+/// seen working on macOS 27 and the app supports 14.4; a `CGPath` needs nothing from the system but the
+/// drawing it has always had. Lucide icons are outlines: a 2 unit stroke with round caps and joins, which
+/// `LibraryIconShape` keeps at any size.
+enum LibraryIcon {
+    case rectangleHorizontal
+    case undo2
+    case redo2
+
+    enum Element {
+        case path(String)
+        /// SVG `<rect>`: its corner radius applies to both axes.
+        case rect(x: Double, y: Double, width: Double, height: Double, cornerRadius: Double)
+    }
+
+    /// The icon library's SVG elements, as published.
+    var elements: [Element] {
+        switch self {
+        case .rectangleHorizontal:
+            // Lucide rectangle-horizontal
+            [.rect(x: 2, y: 6, width: 20, height: 12, cornerRadius: 2)]
+        case .undo2:
+            // Lucide undo-2
+            [.path("M9 14 4 9l5-5"), .path("M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11")]
+        case .redo2:
+            // Lucide redo-2
+            [.path("m15 14 5-5-5-5"), .path("M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13")]
+        }
+    }
+
+    /// The elements on the 24 unit grid.
+    var cgPath: CGPath {
+        let path = CGMutablePath()
+        for element in elements {
+            switch element {
+            case let .path(data):
+                if let shape = SVGPathData.path(from: data) { path.addPath(shape) }
+            case let .rect(x, y, width, height, cornerRadius):
+                path.addPath(CGPath(
+                    roundedRect: CGRect(x: x, y: y, width: width, height: height),
+                    cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil
+                ))
+            }
+        }
+        return path
+    }
+}
+
+/// A library icon's outline as a shape that fills its rect: the 24 unit grid scaled to the rect, the stroke
+/// scaled with it, so the icon looks the same at every size.
+struct LibraryIconShape: Shape {
+    static let grid: CGFloat = 24
+    static let strokeWidth: CGFloat = 2
+
+    let icon: LibraryIcon
+
+    func path(in rect: CGRect) -> Path {
+        let scale = min(rect.width, rect.height) / Self.grid
+        var transform = CGAffineTransform(translationX: rect.minX, y: rect.minY).scaledBy(x: scale, y: scale)
+        guard let placed = icon.cgPath.copy(using: &transform) else { return Path() }
+        return Path(placed.copy(
+            strokingWithWidth: Self.strokeWidth * scale, lineCap: .round, lineJoin: .round, miterLimit: 10
+        ))
+    }
+}
+
+/// A library icon at `size` points, in the foreground colour.
+struct LibraryIconView: View {
+    let icon: LibraryIcon
+    let size: CGFloat
+
+    var body: some View {
+        LibraryIconShape(icon: icon)
+            .fill()
+            .frame(width: size, height: size)
+    }
+}
