@@ -120,6 +120,27 @@ struct CaptureAnnotationRendererTests {
         #expect(image.pixel(x: 97, y: 70) == Self.white, "and ends at 90")
     }
 
+    // capture-annotation::REQ-002/AC-02: strokes end in round caps. Every stroke is drawn with one cap style, so a line
+    // shows it.
+    @Test("a stroke ends in a round cap: half its width past the end on its axis, and not the corner of a square one")
+    func strokeEndsAreRound() throws {
+        // A flat line of width 3 (6 pixels) from the pixel (20, 40) to (80, 40) covers the rows 37 to 42. A round cap
+        // is a half disc of radius 3 pixels centred on each end. The pixel (81, 40) lies wholly inside it at the right
+        // end, and so does (18, 40) at the left one, where a butt cap would leave both white. The pixel (82, 37) is
+        // under 3 pixels from the end only at its corner nearest the end (2.83 away), so it is only partly covered
+        // and is not the stroke's colour, where a square cap would paint it wholly.
+        let line = drawn(.line, through: [(20, 40), (50, 40)], color: .red, width: 3)
+
+        let image = try PNGPixels(png: try render([line]))
+
+        #expect(image.pixel(x: 50, y: 40) == Self.red, "the line itself")
+        #expect(image.pixel(x: 81, y: 40) == Self.red, "past the right end")
+        #expect(image.pixel(x: 18, y: 40) == Self.red, "past the left end")
+        #expect(image.pixel(x: 82, y: 37) != Self.red, "the corner a square cap would paint")
+        #expect(image.pixel(x: 17, y: 37) != Self.red, "and at the other end")
+        #expect(image.pixel(x: 86, y: 40) == Self.white, "well past the cap")
+    }
+
     // capture-annotation::REQ-002/AC-02, capture-annotation::REQ-004/AC-01
     @Test("an arrow has its line and two head strokes of 8 + 2 × width points at its pointer end")
     func arrowHasItsHeadAtThePointer() throws {
@@ -283,6 +304,31 @@ struct CaptureAnnotationEffectTests {
         }
         // Far from the edge nothing changes.
         #expect(image.pixel(x: 10, y: 40)[0] == 0)
+    }
+
+    // capture-annotation::REQ-002/AC-03: the blur is made of the pixels under its box alone, so what lies just outside
+    // the box does not seep in at its edge, and the picture beyond the box is the frame's own.
+    @Test("a blur takes nothing from outside its box", arguments: [1, 3])
+    func blurTakesNothingFromOutsideItsBox(width: Int) throws {
+        // The frame is black under the box (the display's columns 22 to 117 and rows 44 to 115) and white around it. The
+        // PNG's pixel (x, y) is the display's (x + 20, y + 40), so the box is the PNG's columns 2 to 97 and rows 4
+        // to 75. A blur that drew on the white beside the box would lighten the black at its edge; one that spreads
+        // only the box's own pixels, whose edge pixels continue beyond it, leaves black as it was.
+        let fixture = try FrozenFixture(scale: 2) { column, row in
+            (22..<118).contains(column) && (44..<116).contains(row) ? (0, 0, 0) : (255, 255, 255)
+        }
+        let blur = drawn(.blur, through: [(11, 58), (59, 22)], color: .red, width: width)
+
+        let image = try PNGPixels(png: try fixture.render([blur]))
+
+        let insideEdges = [(2, 40), (3, 40), (96, 40), (97, 40), (50, 4), (50, 5), (50, 74), (50, 75), (2, 4), (97, 75)]
+        for (x, y) in insideEdges {
+            #expect(image.pixel(x: x, y: y)[0] <= 1, "inside the box at \(x), \(y): \(image.pixel(x: x, y: y))")
+        }
+        let outsideEdges = [(1, 40), (0, 40), (98, 40), (99, 40), (50, 3), (50, 0), (50, 76), (50, 79)]
+        for (x, y) in outsideEdges {
+            #expect(image.pixel(x: x, y: y)[0] == 255, "outside the box at \(x), \(y): \(image.pixel(x: x, y: y))")
+        }
     }
 
     // capture-annotation::REQ-001/AC-04
