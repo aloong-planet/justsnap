@@ -10,7 +10,7 @@ Users annotate a capture (shapes, lines, pen strokes, mosaic, blur, text, number
 
 1. **Send the model, and store in history, only the unannotated capture; put annotations only into the image that Copy and Save produce**
 2. Let mosaic and blur reach the model and history, keeping the other annotations out — rejected: it breaks the rule that the model receives the original capture, and the user asked that annotations not affect extraction or translation, without excepting any tool.
-3. Send the annotated image everywhere — rejected: marks over text change what is extracted and translated, which the user ruled out.
+3. Send the annotated image everywhere — rejected: annotations over text change what is extracted and translated, which the user ruled out.
 
 ## Decision
 

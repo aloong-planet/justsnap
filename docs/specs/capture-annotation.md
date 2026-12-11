@@ -25,9 +25,9 @@ After a selection is confirmed, the capture toolbar offers annotation tools: rec
 
 ### capture-annotation::REQ-002 Drawing annotations
 
-Applies from the toolbar's appearance until the capture is exited, including after an operation has started (ADR-0022).
+Applies to: the time from the toolbar's appearance until the capture is exited, including after an operation has started (ADR-0022).
 
-- capture-annotation::REQ-002/AC-01: With a tool selected, pressing inside the selection draws with that tool and does not move or resize the selection; the selection's handles are hidden while a tool is selected. Pressing outside the selection does nothing.
+- capture-annotation::REQ-002/AC-01: With a tool selected, pressing inside the selection draws with that tool and does not move or resize the selection; the selection's handles are hidden and the pointer over the selection is a crosshair, an exception to v1-core::REQ-007/AC-01 to v1-core::REQ-007/AC-04. Pressing outside the selection does nothing.
 - capture-annotation::REQ-002/AC-02: Rectangle and Ellipse draw an outline in the box spanned by the press point and the pointer; Line draws from the press point to the pointer; Arrow draws the same line with two head strokes at the pointer end, each 8 + 2 × width points long and opening π/7 from the line; Pen follows the pointer's path. Strokes are the chosen width with round caps and joins, and the drawing is shown while the pointer moves.
 - capture-annotation::REQ-002/AC-03: Mosaic and Blur act on the box spanned by the press point and the pointer, sampling the frozen frame under it. Mosaic shows the box as square blocks max(6, 3 × width) points wide, each the average colour of the pixels it covers; Blur shows it with a Gaussian blur of radius max(2, 2 × width) points. Both take their pixels from the frozen frame alone, so they cover annotations drawn earlier beneath them, and annotations drawn later stay sharp on top.
 - capture-annotation::REQ-002/AC-04: Number places, centred on the press point, a filled circle of radius 10 + width points in the chosen colour with the number in bold white. The first number in a selection is 1; each next number is one more than the largest number among the annotations present, so a number removed by Undo is used again.
@@ -37,7 +37,7 @@ Applies from the toolbar's appearance until the capture is exited, including aft
 
 ### capture-annotation::REQ-003 Annotations and the selection
 
-- capture-annotation::REQ-003/AC-01: With no tool selected, the selection is adjusted, moved and locked as before (v1-core::REQ-007, v1-core::REQ-012/AC-01). Annotations keep their position on the screen; after an adjustment the selection shows and outputs only the parts of them inside it.
+- capture-annotation::REQ-003/AC-01: With no tool selected, v1-core::REQ-007 and v1-core::REQ-012/AC-01 apply to the selection. Annotations keep their position on the screen; after an adjustment the selection shows and outputs only the parts of them inside it.
 - capture-annotation::REQ-003/AC-02: Starting a new selection (v1-core::REQ-007/AC-04) discards every annotation of the old selection along with what Undo and Redo could restore.
 - capture-annotation::REQ-003/AC-03: Exiting the capture by any route discards the annotations without asking; only an unsaved result asks first (v1-core::REQ-012/AC-04).
 
@@ -47,24 +47,23 @@ Applies from the toolbar's appearance until the capture is exited, including aft
 - capture-annotation::REQ-004/AC-02: Text Extraction, Screenshot Translation, the Managed Capture File a new operation writes, the Current Result Rerun and the Historical Operation Rerun all use the Capture without annotations, whatever annotations are on screen when they start (ADR-0022).
 - capture-annotation::REQ-004/AC-03: Annotations are not written to disk or to history, and cannot be recovered after the capture ends.
 
-## 失败模式与边界
+## Failure modes and boundaries
 
 | Boundary | Expected behaviour |
 |---|---|
 | Copy or Save is pressed while a text input is open | The typed text is added as an annotation first (capture-annotation::REQ-002/AC-05), then the image is produced with it |
-| The save panel or an alert is open over the overlay | Pressing on the overlay neither draws nor opens a text input, and ⌘Z and ⇧⌘Z do nothing to the annotations |
+| The save panel or an alert is open over the overlay | Pressing on the overlay neither draws nor opens a text input, and ⌘Z, ⇧⌘Z and ⌘Y do nothing to the annotations |
 | A request is running | Drawing, Undo and Redo work; Copy and Save stay disabled (v1-core::REQ-011/AC-04) |
 | The selection is moved so that an annotation lies wholly outside it | The annotation is kept but not shown or output; moving the selection back over it shows it again, and Undo still reaches it |
-| The selected display stops being valid | The capture ends as v1-core::REQ-012/AC-06 says, and the annotations are discarded with it |
+| The selected display stops being valid | The capture ends as v1-core::REQ-012/AC-06 says, and capture-annotation::REQ-003/AC-03 applies |
 
 ## Implementation Decisions
 
-- Annotations are kept in the capture overlay's points, relative to the display; the output multiplies them by the display's scale (capture-annotation::REQ-004/AC-01).
-- Drawing, the annotation state and producing the annotated PNG belong to the capture module; the toolbar, its texts and icons belong to the host app, which sets the tool, colour and width through the capture flow (ADR-0021).
+- Drawing, the annotation state and producing the annotated PNG belong to the capture module (ADR-0021).
 
 ## Out of Scope
 
-- A highlighter or marker pen, choosing a font, and filled shapes: not part of the tool set taken over.
+- A highlighter or marker pen, choosing a font, and filled shapes: not among the tools of capture-annotation::REQ-001/AC-01.
 - Selecting, moving or editing an annotation once drawn: annotations change only through Undo and Redo.
 - Undo by right-click: the capture overlay gives the right button no meaning.
 - Annotating a Pasted Image: the paste result box shows no image to draw on.

@@ -8,7 +8,7 @@ What it does:
 - Until its frozen frame is shown, the overlay takes the keyboard (`Esc` leaves) but lets the mouse through, so tooltips and hover popups of the app under the pointer stay on screen and are in the frozen frame; presses and drags in that time go to that app.
 - The capturing app's own windows are never in the frozen frames.
 - Hovering highlights the window under the pointer (the Dock strip as one region, the desktop as the whole display); a click takes it, a drag draws a rectangle.
-- A confirmed selection has handles: it can be moved and resized until the host locks it.
+- A confirmed selection has handles: it can be moved and resized until the host locks it, except while an annotation tool is selected.
 - The selection is cropped from the frozen frame at its physical pixel size and encoded as an 8-bit sRGB PNG.
 - With a tool selected, a drag inside the confirmed selection draws an annotation (a rectangle so far) on the overlay; Undo and Redo walk the annotations, with ⌘Z, ⇧⌘Z and ⌘Y while the overlay has the keyboard. The annotations belong to the selection: a new selection starts them over, and they end with the capture. The crop itself never carries them; `currentAnnotatedSelectionPNG()` draws them into a copy at physical pixel size.
 - Displays that disconnect, sleep or change resolution during a capture are dropped one by one; the flow calls `onDisplaysLost` when none is left, or when the confirmed selection's display goes, and the host then ends the capture.
@@ -21,7 +21,7 @@ What it does:
 | `Sources/JustSnapCapture` | engine, no AppKit | freeze (`CaptureFreezeCoordinator`, `ScreenCaptureKitFrozenDisplayCapturer`), selection and crop (`CaptureSelectionSession`, `SRGBPNGCropper`, `encodeSRGBPNG`), annotations (`CaptureAnnotation`, `CaptureAnnotationScene`, `CaptureAnnotationRenderer`), snap regions (`CaptureSnapRegionResolver`), coordinates (`CaptureCoordinateMapper`), screen recording permission (`CoreGraphicsScreenCapturePermissionChecker`, `ScreenCapturePermissionCoordinator`, `UserDefaultsPermissionRequestHistoryStore`) |
 | `Sources/JustSnapCaptureUI` | AppKit | `CaptureFlow` (the whole capture, start to confirmed selection), the overlay (`FrozenCaptureOverlayController`), the window list (`CoreGraphicsCaptureWindowListing`) and the display monitor (`CaptureDisplayMonitor`) |
 | `Tests/JustSnapCaptureTests`, `Tests/JustSnapCaptureUITests` | Swift Testing | the module's tests; the UI tests open real windows |
-| `Tests/JustSnapCaptureTestSupport` | test-only | `.keyboardExclusive`, a test trait that keeps tests taking the keyboard from overlapping, also across test targets (see Tests) |
+| `Tests/JustSnapCaptureTestSupport` | test-only | `.keyboardExclusive`, a test trait that keeps tests taking the keyboard from overlapping, also across test targets (see Tests); `PNGPixels`, which reads the pixels of a PNG |
 | `Example` | executable | the smallest integration: start a capture, write the selection to a PNG file |
 
 The `JustSnap` prefix of the module names is only this repository's convention; the type names carry no prefix. Copy the two source folders into one or two targets of your own, under any name, and change the `import` lines to match.
