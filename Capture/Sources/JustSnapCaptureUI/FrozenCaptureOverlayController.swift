@@ -848,7 +848,6 @@ private final class CaptureOverlayView: NSView {
         snapped = nil
         adjustment = nil
         draft = nil
-        closeTextInput()
         updateLayers()
         return true
     }
