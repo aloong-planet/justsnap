@@ -50,6 +50,8 @@ Applies to: the time from the toolbar's appearance until the capture is exited, 
 | Boundary | Expected behaviour |
 |---|---|
 | Copy or Save is pressed while a text input is open | The typed text is added as an annotation first (capture-annotation::REQ-002/AC-05), then the image is produced with it |
+| Extract or Translate is pressed while a text input is open | The operation starts as capture-annotation::REQ-004/AC-02 says, and the input stays open with its text |
+| The toolbar's Undo or Redo is pressed while a text input is open | It acts on the annotations (capture-annotation::REQ-001/AC-06) and the input stays open with its text |
 | The save panel or an alert is open over the overlay | Pressing on the overlay neither draws nor opens a text input, and ⌘Z, ⇧⌘Z and ⌘Y do nothing to the annotations |
 | A request is running | Drawing, Undo and Redo work; Copy and Save stay disabled (v1-core::REQ-011/AC-04) |
 | The selection is moved so that an annotation lies wholly outside it | The annotation is kept but not shown or output; moving the selection back over it shows it again, and Undo still reaches it |
