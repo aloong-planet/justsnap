@@ -22,8 +22,8 @@ We adopt **option 1**. Once a capture is admitted, we show on every connected di
 
 ## Consequences
 
-- Positive: the overlay is on screen a few tens of milliseconds after the shortcut and covers each display from its first frame; dragging never redraws a full frozen frame on the main thread.
-- Positive: hover content under the pointer, browser and Electron popups and tooltips included, stays through the freeze and is in the frame.
+- Positive: the overlay is on screen well before a frozen frame could be and covers each display from its first frame; dragging never redraws a full frozen frame on the main thread.
+- Positive: hover content under the pointer, such as a browser page's hover popup and tooltip, stays through the freeze and is in the frame.
 - Negative: a press or drag made before the frame arrives goes to the app underneath and starts no selection; the window is the freeze time.
 - Negative: until the frame replaces it, video and animation keep playing under the dim, and JustSnap windows such as the menu bar panel or a result box show under the overlay.
 - Negative: keeping the overlay out of the frame rests entirely on the per-process content filter, which only a signed app can confirm.
