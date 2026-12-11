@@ -150,7 +150,7 @@ public struct CaptureAnnotation: Equatable, Sendable {
     }
 
     /// Whether the annotation shows the frozen frame's pixels, changed, instead of strokes of its own.
-    public var isPixelEffect: Bool {
+    var isPixelEffect: Bool {
         switch shape {
         case .mosaic, .blur: true
         default: false
