@@ -316,6 +316,11 @@ public final class FrozenCaptureOverlayController {
     /// Whether Undo and Redo have anything to do for the capture on screen.
     public var annotationHistory: CaptureAnnotationHistory { annotations.history }
 
+    /// Adds the text typed into an open text input, if there is one, as an annotation and closes the input, as a press
+    /// on the overlay does. Copy and Save call it before they take the image, so the typed text is in it
+    /// (capture-annotation::REQ-002/AC-05).
+    public func commitOpenText() { annotations.commitOpenText?() }
+
     public func undoAnnotation() { annotations.undo() }
 
     public func redoAnnotation() { annotations.redo() }
@@ -493,6 +498,8 @@ private final class CaptureOverlayView: NSView {
     private var selectionSettled = false
     /// The annotation being drawn, from the press to the release.
     private var draft: CaptureAnnotation?
+    /// The text input open on this overlay, from the press of the Text tool until the text is added or dropped.
+    private var textInput: CaptureTextInput?
 
     init(
         annotations: CaptureAnnotationSession,
@@ -618,13 +625,22 @@ private final class CaptureOverlayView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         guard selectionEnabled else { return }
+        // A press anywhere on an overlay adds the text of an open input, and then acts as it would on its own
+        // (capture-annotation::REQ-002/AC-05, capture-annotation::REQ-002/AC-01).
+        annotations.commitOpenText?()
         window?.makeKey()
         let point = convert(event.locationInWindow, from: nil)
         // With a tool selected a press draws inside the selection and does nothing elsewhere, so it never
         // moves or resizes the selection or starts another one (capture-annotation::REQ-002/AC-01).
         if let tool = annotations.settings.tool {
             guard let region = settledSelection, region.contains(point) else { return }
-            draft = CaptureAnnotation(tool: tool, at: point, style: annotations.settings.style)
+            if tool == .text {
+                openTextInput(at: point)
+                return
+            }
+            draft = CaptureAnnotation(
+                tool: tool, at: point, style: annotations.settings.style, number: annotations.scene.nextNumber
+            )
             updateLayers()
             return
         }
@@ -729,8 +745,10 @@ private final class CaptureOverlayView: NSView {
     }
 
     /// ⌘Z undoes, ⇧⌘Z and ⌘Y redo (capture-annotation::REQ-001/AC-06). They do nothing while the overlay is
-    /// held still for the save panel or an alert, or while an annotation is being drawn.
+    /// held still for the save panel or an alert, or while an annotation is being drawn. While a text input is open
+    /// they are the input's, which edits the typed text, so they are passed down to it.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if textInput != nil { return super.performKeyEquivalent(with: event) }
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
         guard modifiers.contains(.command), !modifiers.contains(.option), !modifiers.contains(.control),
               let key = event.charactersIgnoringModifiers?.lowercased() else {
@@ -747,9 +765,44 @@ private final class CaptureOverlayView: NSView {
         return true
     }
 
-    /// The tool, the settings or the annotations changed: handles, cursor and drawing follow.
+    /// The tool, the settings or the annotations changed: handles, cursor and drawing follow. An open text input
+    /// follows the chosen colour and width, and is added once the tool is no longer Text.
     func annotationsChanged() {
+        if let textInput {
+            if annotations.settings.tool == .text {
+                textInput.apply(annotations.settings.style)
+            } else {
+                commitTextInput()
+            }
+        }
         updateLayers()
+    }
+
+    private func openTextInput(at point: CGPoint) {
+        let input = CaptureTextInput(anchor: point, style: annotations.settings.style)
+        input.onCommit = { [weak self] in self?.commitTextInput() }
+        input.onCancel = { [weak self] in self?.closeTextInput() }
+        textInput = input
+        addSubview(input)
+        annotations.commitOpenText = { [weak self] in self?.commitTextInput() }
+        window?.makeFirstResponder(input)
+    }
+
+    /// Adds the typed text as an annotation, unless it is empty or only spaces, and closes the input.
+    private func commitTextInput() {
+        guard let input = textInput else { return }
+        closeTextInput()
+        let annotation = CaptureAnnotation(text: input.string, at: input.anchor, style: input.style)
+        if annotation.hasUsableSize { annotations.add(annotation) }
+    }
+
+    /// Takes the input away and gives the keyboard back to the overlay, so that the next `Esc` exits the capture.
+    private func closeTextInput() {
+        guard let input = textInput else { return }
+        textInput = nil
+        annotations.commitOpenText = nil
+        input.removeFromSuperview()
+        window?.makeFirstResponder(self)
     }
 
     private func complete(_ selection: CGRect) {
@@ -795,6 +848,7 @@ private final class CaptureOverlayView: NSView {
         snapped = nil
         adjustment = nil
         draft = nil
+        closeTextInput()
         updateLayers()
         return true
     }

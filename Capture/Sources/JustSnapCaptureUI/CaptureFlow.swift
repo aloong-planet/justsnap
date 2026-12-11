@@ -210,6 +210,8 @@ public final class CaptureFlow {
     /// and Screenshot Translation take `currentSelectionPNG()` instead, which never carries annotations
     /// (ADR-0022). `nil` when nothing is selected or the annotations cannot be drawn into the crop.
     public func currentAnnotatedSelectionPNG() async -> Data? {
+        // Text still being typed is added first, so the image has it (capture-annotation::REQ-002/AC-05).
+        overlay.commitOpenText()
         guard let png = await currentSelectionPNG(), let selection = confirmedSelection,
               let geometry = geometries[selection.displayID] else { return nil }
         // The overlay's panel is the screen's frame, so the selection's points are its global ones less the origin.

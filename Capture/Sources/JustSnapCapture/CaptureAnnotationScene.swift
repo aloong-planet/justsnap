@@ -12,6 +12,16 @@ public struct CaptureAnnotationScene: Equatable, Sendable {
 
     public init() {}
 
+    /// The number the next Number annotation shows: one more than the largest number among the annotations kept,
+    /// so a number removed by Undo is used again (capture-annotation::REQ-002/AC-04). An annotation outside the
+    /// selection is kept, so its number counts.
+    public var nextNumber: Int {
+        let numbers = annotations.compactMap { annotation -> Int? in
+            if case let .number(_, number) = annotation.shape { number } else { nil }
+        }
+        return (numbers.max() ?? 0) + 1
+    }
+
     public var canUndo: Bool { !undoStack.isEmpty }
     public var canRedo: Bool { !redoStack.isEmpty }
 

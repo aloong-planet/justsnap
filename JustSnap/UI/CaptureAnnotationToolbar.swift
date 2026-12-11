@@ -224,6 +224,8 @@ extension CaptureAnnotationTool {
         case .pen: JustSnapStrings.annotationPen
         case .mosaic: JustSnapStrings.annotationMosaic
         case .blur: JustSnapStrings.annotationBlur
+        case .text: JustSnapStrings.annotationText
+        case .number: JustSnapStrings.annotationNumber
         }
     }
 
@@ -236,6 +238,8 @@ extension CaptureAnnotationTool {
         case .pen: .pencil
         case .mosaic: .texture
         case .blur: .blurOn
+        case .text: .type
+        case .number: .circleNumber1
         }
     }
 }

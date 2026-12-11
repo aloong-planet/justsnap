@@ -68,6 +68,31 @@ struct CaptureAnnotationSceneTests {
         scene.undo()
         #expect(scene.annotations == [rectangle(number: 1)])
     }
+
+    // capture-annotation::REQ-002/AC-04: the numbers are worked out by hand, not read back from the scene.
+    @Test("the next number is one more than the largest present, and a number that Undo removed is used again")
+    func nextNumberIsOneMoreThanTheLargestPresent() {
+        var scene = CaptureAnnotationScene()
+        #expect(scene.nextNumber == 1, "the first number in a selection")
+
+        scene.add(rectangle(number: 4))
+        #expect(scene.nextNumber == 1, "only numbers count, not other annotations")
+
+        scene.add(numbered(1))
+        scene.add(numbered(2))
+        #expect(scene.nextNumber == 3)
+
+        scene.undo()
+        #expect(scene.nextNumber == 2, "2 was removed by Undo and is used again")
+        scene.redo()
+        #expect(scene.nextNumber == 3)
+
+        scene.add(numbered(7))
+        #expect(scene.nextNumber == 8, "one more than the largest, not one more than how many there are")
+        scene.undo()
+        scene.undo()
+        #expect(scene.nextNumber == 2, "the largest left is 1")
+    }
 }
 
 @Suite("Capture annotation size")
@@ -111,6 +136,41 @@ struct CaptureAnnotationSizeTests {
         shape.extend(to: CGPoint(x: 100 + offset.dx, y: 100 + offset.dy))
 
         #expect(shape.hasUsableSize == offset.kept)
+    }
+
+    // capture-annotation::REQ-002/AC-05
+    @Test(
+        "text that is empty or only spaces and line breaks is dropped",
+        arguments: [
+            ("", false),
+            ("   ", false),
+            ("\n \t\n", false),
+            ("a", true),
+            ("  a\n", true),
+            ("第一行\n第二行", true),
+        ]
+    )
+    func textNeedsSomethingToShow(text: String, kept: Bool) {
+        let annotation = CaptureAnnotation(text: text, at: CGPoint(x: 100, y: 100), style: CaptureAnnotationStyle())
+
+        #expect(annotation.hasUsableSize == kept)
+    }
+
+    // capture-annotation::REQ-002/AC-04: a number is a click, which has no size; it stays where it was pressed.
+    @Test("a number is kept on a press alone, and does not follow the pointer")
+    func numberStaysWhereItWasPressed() {
+        var number = CaptureAnnotation(
+            tool: .number, at: CGPoint(x: 100, y: 100), style: CaptureAnnotationStyle(width: 2), number: 5
+        )
+        #expect(number.hasUsableSize)
+        let pressed = number.bounds
+
+        number.extend(to: CGPoint(x: 160, y: 40))
+
+        #expect(number.bounds == pressed)
+        #expect(number.shape == .number(center: CGPoint(x: 100, y: 100), number: 5))
+        // Radius 10 + width.
+        #expect(pressed == CGRect(x: 88, y: 88, width: 24, height: 24))
     }
 
     // capture-annotation::REQ-002/AC-06
@@ -185,6 +245,11 @@ private struct Rounded: Hashable {
         x = Int((point.x * 1_000_000).rounded())
         y = Int((point.y * 1_000_000).rounded())
     }
+}
+
+/// A Number annotation showing `number`.
+private func numbered(_ number: Int) -> CaptureAnnotation {
+    CaptureAnnotation(tool: .number, at: CGPoint(x: Double(number) * 20, y: 50), style: CaptureAnnotationStyle(), number: number)
 }
 
 /// A rectangle whose position tells it apart from the others.

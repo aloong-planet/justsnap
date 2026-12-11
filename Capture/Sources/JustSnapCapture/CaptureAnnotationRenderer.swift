@@ -25,9 +25,28 @@ public enum CaptureAnnotationRenderer {
         switch annotation.shape {
         case .mosaic, .blur:
             if let backdrop { try? drawEffect(annotation, in: context, backdrop: backdrop) }
+        case let .text(origin, text):
+            CaptureAnnotationText.draw(text, at: origin, style: annotation.style, in: context)
+        case let .number(center, number):
+            drawNumber(number, at: center, style: annotation.style, in: context)
         default:
             drawStroke(annotation, in: context)
         }
+    }
+
+    /// A filled circle of the chosen colour with its number in bold white (capture-annotation::REQ-002/AC-04).
+    private static func drawNumber(
+        _ number: Int,
+        at center: CGPoint,
+        style: CaptureAnnotationStyle,
+        in context: CGContext
+    ) {
+        let radius = CaptureAnnotation.numberRadius(width: style.width)
+        context.saveGState()
+        context.setFillColor(style.color.cgColor)
+        context.fillEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius))
+        context.restoreGState()
+        CaptureAnnotationText.drawDigits(number, centeredOn: center, radius: radius, in: context)
     }
 
     /// Draws a mosaic or blur: the frame's pixels in its box, which replace what is under them.
@@ -73,7 +92,7 @@ public enum CaptureAnnotationRenderer {
             guard points.count >= 2 else { break }
             context.addLines(between: points)
             context.strokePath()
-        case .mosaic, .blur:
+        case .mosaic, .blur, .text, .number:
             break
         }
         context.restoreGState()
