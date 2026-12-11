@@ -6,6 +6,10 @@ import JustSnapCaptureTestSupport
 @testable import JustSnapCaptureUI
 
 // Keyboard-exclusive: its alert test reads the keyboard after suspending.
+// Not covered here, checked on the installed build: the event monitors that report pointer moves
+// while an overlay is pending (`observeEventPointerMoves`), which only real pointer moves through the
+// window server reach; these tests inject the moves instead. A drag passed through to the app under a
+// pending overlay is not observed, so the snap region stays put until the frame is attached.
 @Suite("Frozen capture overlay", .serialized, .keyboardExclusive)
 @MainActor
 struct FrozenCaptureOverlayControllerTests {
