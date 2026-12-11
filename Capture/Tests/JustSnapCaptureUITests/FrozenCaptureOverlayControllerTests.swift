@@ -35,8 +35,27 @@ struct FrozenCaptureOverlayControllerTests {
         controller.rollback()
 
         #expect(controller.presentedDisplayIDs == currentDisplayIDs)
-        #expect(current.allSatisfy { $0.isVisible && $0.contentView != nil })
+        #expect(current.allSatisfy { $0.isVisible && $0.contentView != nil && !$0.ignoresMouseEvents })
         #expect(pending.allSatisfy { !$0.isVisible })
+    }
+
+    // v1-core::REQ-005/AC-03. `sendEvent` skips window-server hit testing, so the window's own
+    // setting is what is observable here; hover content kept under a real pointer is checked on the
+    // installed build.
+    @Test("the pending overlay takes the keyboard but lets the mouse through until its frame is attached")
+    func pendingOverlayLetsMouseThrough() throws {
+        let screen = try primaryScreen()
+        let controller = FrozenCaptureOverlayController()
+        defer { controller.close() }
+
+        #expect(present(controller))
+        let pending = try primaryOverlay()
+        #expect(visibleOverlays().allSatisfy { $0.ignoresMouseEvents })
+        #expect(visibleOverlays().contains { $0.isKeyWindow })
+
+        let committed = controller.commit(displays: [makeDisplay(id: try displayID(screen), screen: screen)])
+        #expect(committed)
+        #expect(!pending.ignoresMouseEvents)
     }
 
     // The open animation scales only the composited window: frame and window-server
@@ -99,7 +118,7 @@ struct FrozenCaptureOverlayControllerTests {
         #expect(selections == [CGRect(x: 250, y: height - 200, width: 40, height: 40)])
     }
 
-    @Test("a click before the window list and the frame completes once both arrive")
+    @Test("a click before the window list completes once it arrives")
     func clickBeforeSnapRegionsCompletesLater() throws {
         let screen = try primaryScreen()
         let height = screen.frame.height
@@ -108,14 +127,13 @@ struct FrozenCaptureOverlayControllerTests {
         defer { controller.close() }
         let presented = controller.presentPending(onSelection: { selections.append($0.screenFrame) }, onCancel: {})
         #expect(presented)
+        let committed = controller.commit(displays: [makeDisplay(id: try displayID(screen), screen: screen)])
+        #expect(committed)
         let panel = try primaryOverlay()
 
         try click(panel, from: NSPoint(x: 750, y: height - 200), to: NSPoint(x: 750, y: height - 200))
         #expect(selections.isEmpty)
         controller.attachSnapRegions(twoWindowResolver())
-        #expect(selections.isEmpty)
-        let committed = controller.commit(displays: [makeDisplay(id: try displayID(screen), screen: screen)])
-        #expect(committed)
 
         #expect(selections == [CGRect(x: 600, y: height - 300, width: 300, height: 200)])
     }
@@ -139,27 +157,75 @@ struct FrozenCaptureOverlayControllerTests {
         #expect(selections.allSatisfy { $0.isEmpty })
     }
 
-    @Test("the overlay opens on the snap region under the pointer and follows it")
+    // The pending overlay lets pointer moves through to the app underneath, so the moves come from
+    // the injected observer here; the real event monitors are checked on the installed build.
+    @Test("the pending overlay opens on the snap region under the pointer and follows moves it lets through")
     func hoverShowsAndFollowsSnapRegion() throws {
-        let screen = try primaryScreen()
-        let height = screen.frame.height
-        let controller = FrozenCaptureOverlayController(pointerLocation: { CGPoint(x: 250, y: height - 200) })
+        let height = try primaryScreen().frame.height
+        let first = NSPoint(x: 250, y: height - 200)
+        let second = NSPoint(x: 750, y: height - 200)
+        let pointer = PointerMoves(at: first)
+        let controller = pointer.controller()
         defer { controller.close() }
         let presented = controller.presentPending(onSelection: { _ in }, onCancel: {})
         #expect(presented)
         controller.attachSnapRegions(twoWindowResolver())
         let panel = try primaryOverlay()
-        let first = NSPoint(x: 250, y: height - 200)
-        let second = NSPoint(x: 750, y: height - 200)
 
         // Pending overlay: clear inside the snap region, dimmed (48 % black) outside it.
         #expect(try renderedAlpha(panel, at: first) == 0)
         #expect(try renderedAlpha(panel, at: second) > 100)
 
-        try send(.mouseMoved, at: second, to: panel)
+        pointer.move(to: second)
 
         #expect(try renderedAlpha(panel, at: second) == 0)
         #expect(try renderedAlpha(panel, at: first) > 100)
+    }
+
+    @Test("the frame attaches with the snap region under the pointer, even one moved without an event")
+    func commitShowsSnapRegionUnderPointer() throws {
+        let screen = try primaryScreen()
+        let height = screen.frame.height
+        let first = NSPoint(x: 250, y: height - 200)
+        let second = NSPoint(x: 750, y: height - 200)
+        let pointer = PointerMoves(at: first)
+        let controller = pointer.controller()
+        defer { controller.close() }
+        let presented = controller.presentPending(onSelection: { _ in }, onCancel: {})
+        #expect(presented)
+        controller.attachSnapRegions(twoWindowResolver())
+        let panel = try primaryOverlay()
+
+        pointer.location = second
+        let committed = controller.commit(displays: [makeDisplay(id: try displayID(screen), screen: screen)])
+        #expect(committed)
+
+        #expect(try renderedAlpha(panel, at: second) == 0)
+        #expect(try renderedAlpha(panel, at: first) > 100)
+    }
+
+    @Test("pointer moves are observed only while an overlay is pending")
+    func pointerMovesObservedOnlyWhilePending() throws {
+        let screen = try primaryScreen()
+        let pointer = PointerMoves(at: NSPoint(x: 250, y: 250))
+        let controller = pointer.controller()
+        defer { controller.close() }
+
+        #expect(present(controller))
+        #expect(pointer.observing == 1)
+        let committed = controller.commit(displays: [makeDisplay(id: try displayID(screen), screen: screen)])
+        #expect(committed)
+        #expect(pointer.observing == 0)
+
+        #expect(present(controller))
+        #expect(present(controller))
+        #expect(pointer.observing == 1)
+        controller.rollback()
+        #expect(pointer.observing == 0)
+
+        #expect(present(controller))
+        controller.close()
+        #expect(pointer.observing == 0)
     }
 
     @Test("a replacement's window list does not reach the overlay it may roll back to")
@@ -214,12 +280,8 @@ struct FrozenCaptureOverlayControllerTests {
     @Test("while dragging the rectangle is drawn instead of the snap region")
     func dragDrawsRectangleWhileDragging() throws {
         let height = try primaryScreen().frame.height
-        let controller = FrozenCaptureOverlayController()
+        let (controller, panel, _) = try committedSnapOverlay()
         defer { controller.close() }
-        let presented = controller.presentPending(onSelection: { _ in }, onCancel: {})
-        #expect(presented)
-        controller.attachSnapRegions(twoWindowResolver())
-        let panel = try primaryOverlay()
         try send(.leftMouseDown, at: NSPoint(x: 250, y: height - 200), to: panel)
         try send(.leftMouseDragged, at: NSPoint(x: 290, y: height - 170), to: panel)
         // Before release: clear inside the dragged rectangle, dimmed elsewhere in window A.
@@ -230,12 +292,8 @@ struct FrozenCaptureOverlayControllerTests {
     @Test("a drag passing three points in small steps stops showing the snap region")
     func smallStepDragStopsSnapping() throws {
         let height = try primaryScreen().frame.height
-        let controller = FrozenCaptureOverlayController()
+        let (controller, panel, _) = try committedSnapOverlay()
         defer { controller.close() }
-        let presented = controller.presentPending(onSelection: { _ in }, onCancel: {})
-        #expect(presented)
-        controller.attachSnapRegions(twoWindowResolver())
-        let panel = try primaryOverlay()
         try send(.leftMouseDown, at: NSPoint(x: 250, y: height - 200), to: panel)
         // 1.98 pt and then 3.96 pt from the press, each step under 3 pt.
         try send(.leftMouseDragged, at: NSPoint(x: 251.4, y: height - 198.6), to: panel)
@@ -256,12 +314,8 @@ struct FrozenCaptureOverlayControllerTests {
     @Test("a clicked region stays put while the pointer moves on")
     func clickedRegionDoesNotFollowPointer() throws {
         let height = try primaryScreen().frame.height
-        let controller = FrozenCaptureOverlayController()
+        let (controller, panel, _) = try committedSnapOverlay()
         defer { controller.close() }
-        let presented = controller.presentPending(onSelection: { _ in }, onCancel: {})
-        #expect(presented)
-        controller.attachSnapRegions(twoWindowResolver())
-        let panel = try primaryOverlay()
         let first = NSPoint(x: 250, y: height - 200)
         let second = NSPoint(x: 750, y: height - 200)
         try click(panel, from: first, to: first)
@@ -614,6 +668,40 @@ private func renderedRGBA(_ window: NSWindow, at point: NSPoint) throws -> [UInt
 @MainActor
 private func renderedAlpha(_ window: NSWindow, at point: NSPoint) throws -> UInt8 {
     try renderedRGBA(window, at: point)[3]
+}
+
+/// The pointer as the overlay controller reads it, with the moves a pending overlay lets through
+/// reported by hand instead of by event monitors.
+@MainActor
+private final class PointerMoves {
+    var location: CGPoint
+    /// Observations started and not yet stopped.
+    private(set) var observing = 0
+    private var onMove: (@MainActor () -> Void)?
+
+    init(at location: CGPoint) {
+        self.location = location
+    }
+
+    func controller() -> FrozenCaptureOverlayController {
+        FrozenCaptureOverlayController(
+            pointerLocation: { [unowned self] in location },
+            observePointerMoves: { [unowned self] onMove in
+                observing += 1
+                self.onMove = onMove
+                return { [unowned self] in
+                    observing -= 1
+                    self.onMove = nil
+                }
+            }
+        )
+    }
+
+    /// Moves the pointer over the app under the overlay.
+    func move(to point: CGPoint) {
+        location = point
+        onMove?()
+    }
 }
 
 /// Selections made on an overlay, collected by reference so tests can read them after events.

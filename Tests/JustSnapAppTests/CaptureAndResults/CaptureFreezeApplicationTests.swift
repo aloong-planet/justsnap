@@ -14,9 +14,11 @@ import JustSnapUI
 // absence of a desktop flash between overlays (one main-thread call; check by
 // screen recording), or every display invalidated before commit (modal failure
 // alert blocks the run).
-// Window-server hit testing is also out of reach: `sendEvent` skips it, so a click
-// inside a clear pending selection reaching another app needs posted HID events
-// with Accessibility trust (verified outside the suite, see the construction notes).
+// Window-server hit testing is also out of reach: `sendEvent` skips it, so that the
+// pending overlay lets presses, drags and hover through to the app underneath, which
+// keeps its hover content into the frame (v1-core::REQ-005/AC-03), is checked on the
+// installed build with posted HID events; the overlay controller tests assert the
+// window's setting and the snap region following observed pointer moves.
 // The window-open animation of the overlay changes only composited frames, not the
 // window frame, window-server bounds or layers: the overlay controller tests assert the
 // window's animation behavior, and full first-frame coverage was checked by screen recording.
@@ -133,23 +135,6 @@ extension ProviderApplicationTests {
     }
 
     @Test
-    func selectionDraggedWhileFreezingCompletesWithFrozenFrames() async throws {
-        try await withCaptureFixture { fixture, model in
-            await fixture.capture.holdFrames()
-            try fixture.shortcuts.fire()
-            try await eventually { try mainScreenOverlay() != nil }
-            let overlay = try #require(try mainScreenOverlay())
-            pumpNativeEvents(overlay)
-            try drag(overlay, from: NSPoint(x: 100, y: 200), to: NSPoint(x: 300, y: 300))
-            #expect(try !overlayShowsFrozenFrame(overlay))
-            #expect(captureToolbar() == nil)
-            await fixture.capture.release()
-            try await eventually { captureToolbar() != nil }
-            #expect(try overlayShowsFrozenFrame(overlay))
-        }
-    }
-
-    @Test
     func escapeWhileFreezingExitsCapture() async throws {
         try await withCaptureFixture { fixture, model in
             await fixture.capture.holdFrames()
@@ -238,29 +223,6 @@ extension ProviderApplicationTests {
             #expect(!captureOverlayIsVisible())
             #expect(!toolbar.isVisible)
             #expect(model.historyRecords.isEmpty)
-        }
-    }
-
-    @Test
-    func selectionStartedBeforeFramesFinishesAfterThem() async throws {
-        try await withCaptureFixture { fixture, model in
-            await fixture.capture.holdFrames()
-            try fixture.shortcuts.fire()
-            try await eventually { try mainScreenOverlay() != nil }
-            let overlay = try #require(try mainScreenOverlay())
-            pumpNativeEvents(overlay)
-            try sendMouse(.leftMouseDown, at: NSPoint(x: 300, y: 300), to: overlay)
-            try sendMouse(.leftMouseDragged, at: NSPoint(x: 400, y: 400), to: overlay)
-            await fixture.capture.release()
-            try await eventually { try overlayShowsFrozenFrame(overlay) }
-            #expect(captureToolbar() == nil)
-            // Still dragging after the frame arrived: the rectangle's left edge moves to 150.
-            try sendMouse(.leftMouseDragged, at: NSPoint(x: 150, y: 400), to: overlay)
-            try sendMouse(.leftMouseUp, at: NSPoint(x: 150, y: 400), to: overlay)
-            try await eventually { captureToolbar() != nil }
-            let toolbar = try #require(captureToolbar())
-            // The toolbar is left-aligned with the selection that mouse-up completed.
-            #expect(abs(toolbar.frame.minX - (overlay.frame.minX + 150)) <= 1)
         }
     }
 

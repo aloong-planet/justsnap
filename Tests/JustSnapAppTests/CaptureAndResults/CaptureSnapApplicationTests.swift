@@ -40,24 +40,6 @@ extension ProviderApplicationTests {
     }
 
     @Test
-    func clickWhileFreezingSelectsWindowOnceFramesArrive() async throws {
-        try await withSnapFixture { fixture, screen, model in
-            await fixture.capture.holdFrames()
-            try fixture.shortcuts.fire()
-            try await eventually { try mainScreenOverlay() != nil }
-            let overlay = try #require(try mainScreenOverlay())
-            pumpNativeEvents(overlay)
-            try sendMouse(.leftMouseDown, at: NSPoint(x: 300, y: 250), to: overlay)
-            try sendMouse(.leftMouseUp, at: NSPoint(x: 300, y: 250), to: overlay)
-            #expect(captureToolbar() == nil)
-            await fixture.capture.release()
-            try await eventually { captureToolbar() != nil }
-            let toolbar = try #require(captureToolbar())
-            #expect(abs(toolbar.frame.minX - (screen.frame.minX + 200)) <= 1)
-        }
-    }
-
-    @Test
     func clickWithoutWindowListSelectsNothingButDragStillWorks() async throws {
         try await withSnapFixture(windowList: false) { fixture, screen, model in
             try fixture.shortcuts.fire()
@@ -96,10 +78,12 @@ extension ProviderApplicationTests {
             await fixture.windows.release(newestFirst: true)
             try await eventually { await fixture.windows.returned == 2 }
             try await Task.sleep(for: .milliseconds(100))
+            // Presses reach the overlay once its frame is shown (v1-core::REQ-005/AC-03).
+            await fixture.capture.release()
+            try await eventually { try overlayShowsFrozenFrame(overlay) }
             try sendMouse(.leftMouseDown, at: NSPoint(x: 300, y: 250), to: overlay)
             try sendMouse(.leftMouseUp, at: NSPoint(x: 300, y: 250), to: overlay)
-            await fixture.capture.release()
-            try await eventually { try overlayShowsFrozenFrame(overlay) && captureToolbar() != nil }
+            try await eventually { captureToolbar() != nil }
             let toolbar = try #require(captureToolbar())
             // Local x 300 has no window in the replacement's list: the whole display is selected, so the
             // toolbar sits inside its bottom-right corner.
@@ -132,9 +116,10 @@ extension ProviderApplicationTests {
             let overlay = try #require(try mainScreenOverlay())
             pumpNativeEvents(overlay)
             try await Task.sleep(for: .milliseconds(100))
+            await fixture.capture.release()
+            try await eventually { try overlayShowsFrozenFrame(overlay) }
             try sendMouse(.leftMouseDown, at: NSPoint(x: 300, y: 250), to: overlay)
             try sendMouse(.leftMouseUp, at: NSPoint(x: 300, y: 250), to: overlay)
-            await fixture.capture.release()
             try await eventually { captureToolbar() != nil }
             let toolbar = try #require(captureToolbar())
             #expect(abs(toolbar.frame.minX - (screen.frame.minX + 200)) <= 1)
