@@ -183,22 +183,6 @@ struct CaptureAnnotationRendererTests {
         #expect(image.pixel(x: 40, y: 40) == Self.red, "the point of the path inside the selection")
     }
 
-    // The geometry and selection described above, and a capture of the selection's size filled white.
-    private func render(
-        _ annotations: [CaptureAnnotation],
-        capture: Data? = nil
-    ) throws -> Data {
-        try CaptureAnnotationRenderer.annotatedPNG(
-            capture: try capture ?? whitePNG(),
-            annotations: annotations,
-            geometry: CaptureDisplayGeometry(
-                displayID: 1, logicalX: 0, logicalY: 0, logicalWidth: 100, logicalHeight: 80,
-                pixelWidth: 200, pixelHeight: 160, rotationDegrees: 0
-            ),
-            pixelRect: PixelRect(x: 20, y: 40, width: 100, height: 80),
-            selection: CGRect(x: 10, y: 20, width: 50, height: 40)
-        )
-    }
 }
 
 // Mosaic and Blur in the produced PNG (capture-annotation::REQ-002/AC-03, capture-annotation::REQ-001/AC-04).
@@ -388,6 +372,181 @@ struct CaptureAnnotationEffectTests {
     }
 }
 
+// Text and Number in the produced PNG (capture-annotation::REQ-002/AC-04, capture-annotation::REQ-002/AC-05,
+// capture-annotation::REQ-004/AC-01).
+//
+// The display and selection are those of the suite above: a point (x, y) of the overlay is the pixel
+// ((x - 10) × 2, (60 - y) × 2) of the PNG. Glyph shapes are not worked out pixel by pixel: the tests read where a
+// glyph's ink starts and stops, which follow from the system font's capital height (0.705 of the type size) and from
+// where the text's top-left corner is.
+@Suite("Capture annotation text and number")
+struct CaptureAnnotationTextTests {
+    private static let red = [226, 59, 59, 255]
+    private static let white = [255, 255, 255, 255]
+
+    // capture-annotation::REQ-002/AC-04, capture-annotation::REQ-001/AC-04, capture-annotation::REQ-004/AC-01
+    @Test(
+        "a number is a disc of radius 10 + width points in the chosen colour, scaled by the display's scale",
+        arguments: [(CaptureAnnotationColor.red, 3), (.blue, 1), (.purple, 6)]
+    )
+    func numberIsAFilledCircle(color: CaptureAnnotationColor, width: Int) throws {
+        // The radius is 10 + width points, 2 pixels to a point, round the pixel (50, 40) = the point (35, 40).
+        let radius = 2 * (10 + width)
+        let number = CaptureAnnotation(
+            tool: .number, at: CGPoint(x: 35, y: 40), style: CaptureAnnotationStyle(color: color, width: width), number: 8
+        )
+        let expected = [Int(color.hex >> 16) & 0xFF, Int(color.hex >> 8) & 0xFF, Int(color.hex) & 0xFF, 255]
+
+        let image = try PNGPixels(png: try render([number]))
+
+        // On the disc, clear of the digit (which stands in the middle) and of the edge: 8 pixels in from it.
+        let inside = radius - 8, diagonalInside = Int(Double(inside) * 0.7)
+        for (dx, dy) in [(-inside, 0), (inside, 0), (0, -inside), (0, inside), (diagonalInside, diagonalInside), (-diagonalInside, -diagonalInside)] {
+            #expect(image.pixel(x: 50 + dx, y: 40 + dy) == expected, "on the disc at \(dx), \(dy)")
+        }
+        // Just outside the radius, in each direction, and where the corner of the disc's box is, which a square would fill.
+        let outside = radius + 3, diagonalOutside = Int(Double(radius) * 0.8)
+        for (dx, dy) in [(-outside, 0), (outside, 0), (0, -outside), (0, outside), (diagonalOutside, diagonalOutside), (-diagonalOutside, -diagonalOutside)] {
+            #expect(image.pixel(x: 50 + dx, y: 40 + dy) == Self.white, "off the disc at \(dx), \(dy)")
+        }
+    }
+
+    // capture-annotation::REQ-002/AC-04: bold white type 1.1 × the radius points. A 1 is as high as a capital, which is
+    // 0.705 of the type size for the system font; the pixels it covers are counted to within the edge's softness.
+    @Test(
+        "the number's type is 1.1 × the circle's radius, so a 1 is as high as a capital of that size",
+        arguments: [(1, 17.1), (2, 18.6), (6, 24.8)]
+    )
+    func digitSizeFollowsTheRadius(width: Int, capitalPixels: Double) throws {
+        let number = CaptureAnnotation(
+            tool: .number, at: CGPoint(x: 35, y: 40), style: CaptureAnnotationStyle(color: .red, width: width), number: 1
+        )
+
+        let image = try PNGPixels(png: try render([number]))
+
+        // The digit's ink is white (green well above the disc's), in the middle of the disc.
+        let radius = 2 * (10 + width)
+        let rows = ((40 - radius + 3)...(40 + radius - 3)).filter { row in
+            (50 - 8...50 + 8).contains { image.pixel(x: $0, y: row)[1] > 150 }
+        }
+        let height = Double((rows.last ?? 0) - (rows.first ?? 0) + 1)
+        #expect(height >= capitalPixels - 0.6 && height <= capitalPixels + 1.3, "the 1 is \(height) pixels high; a capital is \(capitalPixels)")
+    }
+
+    // capture-annotation::REQ-002/AC-04: the digit is white, and stands in the middle of the circle.
+    @Test("the number's digits are white and centred on the circle's centre")
+    func digitsAreWhiteAndCentred() throws {
+        // An 8 is as symmetric as a digit gets, so its ink is centred when the digit is.
+        let number = CaptureAnnotation(
+            tool: .number, at: CGPoint(x: 35, y: 40), style: CaptureAnnotationStyle(color: .red, width: 6), number: 8
+        )
+
+        let image = try PNGPixels(png: try render([number]))
+
+        // Radius 16 points, 32 pixels, round the pixel (50, 40): the ink is the pixels whose green is well above the
+        // disc's 59, and it all lies well inside the disc.
+        var ink: [(x: Int, y: Int)] = []
+        for y in 12...68 {
+            for x in 22...78 where image.pixel(x: x, y: y)[1] > 150 && (x - 50) * (x - 50) + (y - 40) * (y - 40) < 28 * 28 {
+                ink.append((x, y))
+            }
+        }
+        // Bold: an 8 at this size has about 370 pixels of ink, where the regular weight has about 270 (measured with
+        // the regular system font in its place), so a count above 320 is a bold digit.
+        #expect(ink.count > 320, "the digit is bold: \(ink.count) pixels of ink")
+        let centreX = Double(ink.map(\.x).reduce(0, +)) / Double(ink.count)
+        let centreY = Double(ink.map(\.y).reduce(0, +)) / Double(ink.count)
+        #expect(abs(centreX - 50) <= 1.5 && abs(centreY - 40) <= 1.5, "the ink is centred on (\(centreX), \(centreY))")
+        let brightest = ink.map { image.pixel(x: $0.x, y: $0.y) }.max { $0[1] < $1[1] }
+        #expect(brightest == Self.white, "and some of it is pure white")
+    }
+
+    // capture-annotation::REQ-002/AC-05, capture-annotation::REQ-004/AC-01
+    @Test("text hangs from the press point: its first line starts below it and to its right, never above or left")
+    func textHangsFromItsTopLeftCorner() throws {
+        // The point (20, 55) is the pixel (20, 10).
+        let text = CaptureAnnotation(text: "T", at: CGPoint(x: 20, y: 55), style: CaptureAnnotationStyle(color: .red, width: 1))
+
+        let image = try PNGPixels(png: try render([text]))
+
+        let ink = image.inkPixels(in: 0..<100, rows: 0..<80)
+        let top = try #require(ink.map(\.y).min()), bottom = try #require(ink.map(\.y).max())
+        let left = try #require(ink.map(\.x).min())
+        // The line box is 14 points of type tall plus a little, below row 10; the glyph's top is a few pixels into it.
+        #expect(top >= 10 && top <= 20, "the ink starts at row \(top)")
+        #expect(left >= 20 && left <= 24, "and at column \(left)")
+        // 12 + 2 × 1 = 14 points of type: a T is as tall as a capital, 0.705 of the type size for the system font, which
+        // is 9.87 points, 19.7 pixels.
+        let capital = 19.7
+        #expect(abs(Double(bottom - top + 1) - capital) <= 3, "the glyph is \(bottom - top + 1) pixels tall, a capital is \(capital)")
+    }
+
+    // capture-annotation::REQ-002/AC-05
+    @Test(
+        "text is 12 + 2 × width points of type, in the chosen colour",
+        arguments: [(1, CaptureAnnotationColor.red, 19.7), (3, .blue, 25.4), (6, .purple, 33.8)]
+    )
+    func textSizeFollowsWidth(width: Int, color: CaptureAnnotationColor, capital: Double) throws {
+        // A T is as tall as a capital: 0.705 of the type size for the system font, in pixels at 2 per point: 12 + 2 × 1 = 14
+        // points give 19.7, 12 + 2 × 3 = 18 give 25.4 and 12 + 2 × 6 = 24 give 33.8.
+        let text = CaptureAnnotation(text: "T", at: CGPoint(x: 20, y: 55), style: CaptureAnnotationStyle(color: color, width: width))
+
+        let image = try PNGPixels(png: try render([text]))
+
+        let ink = image.inkPixels(in: 0..<100, rows: 0..<80)
+        let top = try #require(ink.map(\.y).min()), bottom = try #require(ink.map(\.y).max())
+        #expect(abs(Double(bottom - top + 1) - capital) <= 3, "the glyph is \(bottom - top + 1) pixels tall, a capital is \(capital)")
+        // The stem of the T is solid colour in the middle of its width.
+        let hex = color.hex
+        let expected = [Int(hex >> 16) & 0xFF, Int(hex >> 8) & 0xFF, Int(hex) & 0xFF, 255]
+        let stem = image.pixel(x: (ink.map(\.x).min()! + ink.map(\.x).max()!) / 2, y: bottom - 2)
+        #expect(zip(stem, expected).allSatisfy { abs($0 - $1) <= 3 }, "the stem is \(stem), the colour \(expected)")
+    }
+
+    // capture-annotation::REQ-002/AC-05
+    @Test("a second line of text starts one line below the first, at the same left edge")
+    func textHasSeveralLines() throws {
+        let text = CaptureAnnotation(text: "T\nT", at: CGPoint(x: 20, y: 55), style: CaptureAnnotationStyle(color: .red, width: 1))
+
+        let image = try PNGPixels(png: try render([text]))
+
+        // The bars of the two Ts are the rows with a long run of ink; they are one line apart, a line being a little
+        // more than the font's size, 14 points = 28 pixels.
+        let barRows = (0..<80).filter { image.inkPixels(in: 0..<100, rows: $0..<($0 + 1)).count >= 12 }
+        let firstBar = try #require(barRows.first)
+        let secondBar = try #require(barRows.first { $0 > firstBar + 8 })
+        #expect((31...39).contains(secondBar - firstBar), "the bars are \(secondBar - firstBar) pixels apart")
+        let lefts = [firstBar, secondBar].map { image.inkPixels(in: 0..<100, rows: $0..<($0 + 1)).map(\.x).min() }
+        #expect(lefts[0] == lefts[1], "both lines start at the same column")
+    }
+
+    // capture-annotation::REQ-002/AC-05: the text is what the box says it is, so an annotation that reaches into the
+    // selection is output and one that does not is left out.
+    @Test("text whose box reaches into the selection is output, text wholly outside it is not")
+    func textBoxDecidesWhetherItIsOutput() throws {
+        let capture = try whitePNG()
+        let inside = CaptureAnnotation(text: "T", at: CGPoint(x: 20, y: 55), style: CaptureAnnotationStyle(color: .red, width: 1))
+        // Hung from y 70, the T's ink spans about y 57 to 66: the part below y 60 is inside the selection.
+        let reaching = CaptureAnnotation(text: "T", at: CGPoint(x: 20, y: 70), style: CaptureAnnotationStyle(color: .red, width: 1))
+        let above = CaptureAnnotation(text: "T", at: CGPoint(x: 20, y: 90), style: CaptureAnnotationStyle(color: .red, width: 1))
+
+        #expect(try render([inside], capture: capture) != capture)
+        #expect(try render([reaching], capture: capture) != capture, "its lower part is inside the selection")
+        #expect(try render([above], capture: capture) == capture)
+    }
+}
+
+private extension PNGPixels {
+    /// The pixels of a glyph's ink on a white capture: those that are no longer white, in the columns and rows given.
+    func inkPixels(in columns: Range<Int>, rows: Range<Int>) -> [(x: Int, y: Int)] {
+        var found: [(x: Int, y: Int)] = []
+        for y in rows {
+            for x in columns where pixel(x: x, y: y) != [255, 255, 255, 255] { found.append((x, y)) }
+        }
+        return found
+    }
+}
+
 /// A frozen frame of the fixture display, its selection's crop and the geometry that relates them.
 private struct FrozenFixture {
     let scale: Int
@@ -508,6 +667,23 @@ private func drawn(
     )
     for point in points.dropFirst() { annotation.extend(to: CGPoint(x: point.0, y: point.1)) }
     return annotation
+}
+
+/// The geometry and selection described at the top, and a capture of the selection's size filled white.
+private func render(
+    _ annotations: [CaptureAnnotation],
+    capture: Data? = nil
+) throws -> Data {
+    try CaptureAnnotationRenderer.annotatedPNG(
+        capture: try capture ?? whitePNG(),
+        annotations: annotations,
+        geometry: CaptureDisplayGeometry(
+            displayID: 1, logicalX: 0, logicalY: 0, logicalWidth: 100, logicalHeight: 80,
+            pixelWidth: 200, pixelHeight: 160, rotationDegrees: 0
+        ),
+        pixelRect: PixelRect(x: 20, y: 40, width: 100, height: 80),
+        selection: CGRect(x: 10, y: 20, width: 50, height: 40)
+    )
 }
 
 private func whitePNG(width: Int = 100, height: Int = 80) throws -> Data {

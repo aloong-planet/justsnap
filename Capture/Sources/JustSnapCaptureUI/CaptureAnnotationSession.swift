@@ -22,6 +22,10 @@ final class CaptureAnnotationSession {
     private(set) var scene = CaptureAnnotationScene()
     /// Set by the owner; the overlays redraw and the host hears of the history.
     var onChange: () -> Void = {}
+    /// Adds the text typed into the text input that is open on one of the overlays, if any, and closes the input
+    /// (capture-annotation::REQ-002/AC-05). The overlay that has the input sets it, so that a press on another
+    /// display's overlay, or Copy and Save, can add the text.
+    var commitOpenText: (() -> Void)?
     private let onHistoryChange: (CaptureAnnotationHistory) -> Void
     private var reportedHistory = CaptureAnnotationHistory()
 

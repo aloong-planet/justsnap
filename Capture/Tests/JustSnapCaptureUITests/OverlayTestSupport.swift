@@ -128,6 +128,8 @@ final class SelectionLog {
     var changes: [CGRect?] = []
     /// What Undo and Redo could do, each time it changed.
     var history: [CaptureAnnotationHistory] = []
+    /// How many times the overlay asked for the capture to end (`Esc`).
+    var cancels = 0
 }
 
 /// A committed overlay on the primary display with the two-window snap regions attached.
@@ -140,7 +142,7 @@ func committedSnapOverlay(
     let controller = FrozenCaptureOverlayController()
     let presented = controller.presentPending(
         onSelection: { log.frames.append($0.screenFrame) },
-        onCancel: {},
+        onCancel: { log.cancels += 1 },
         onSelectionChanging: { frame, _ in log.changes.append(frame) },
         onAnnotationHistoryChange: { log.history.append($0) }
     )
@@ -169,4 +171,35 @@ struct FrozenDisplays: FrozenDisplayCapturing {
 
 struct NoWindows: CaptureWindowListing {
     func captureWindowSnapshot() async -> CaptureWindowSnapshot? { nil }
+}
+
+/// Types text into the key window's first responder, as the keyboard does: through its text input interface.
+@MainActor
+func type(_ text: String, into window: NSWindow) throws {
+    let responder = try #require(window.firstResponder as? NSTextInputClient, "an input has the keyboard")
+    responder.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+}
+
+/// An overlay with window A selected, the pixel scale of the screen so that handles exist.
+@MainActor
+func selectedWindow() throws -> (FrozenCaptureOverlayController, NSWindow, SelectionLog) {
+    let (controller, panel, log) = try committedSnapOverlay(pixelScale: try primaryScreen().backingScaleFactor)
+    let height = try primaryScreen().frame.height
+    try click(panel, from: NSPoint(x: 250, y: height - 200), to: NSPoint(x: 250, y: height - 200))
+    #expect(log.frames.count == 1)
+    return (controller, panel, log)
+}
+
+/// A key press, delivered as the application delivers it: through `NSApp` to the key window. `Esc` is "\u{1b}" and
+/// Return "\r".
+@MainActor
+func pressKey(_ key: String, modifiers: NSEvent.ModifierFlags = [], in window: NSWindow) throws {
+    let keyCodes: [String: UInt16] = ["z": 6, "y": 16, "\u{1b}": 53, "\r": 36]
+    let keyCode = try #require(keyCodes[key])
+    let event = try #require(NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: modifiers,
+        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+        characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: keyCode
+    ))
+    NSApp.sendEvent(event)
 }

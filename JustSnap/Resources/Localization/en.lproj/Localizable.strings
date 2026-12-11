@@ -31,6 +31,8 @@
 "capture.annotation.pen" = "Pen";
 "capture.annotation.mosaic" = "Mosaic";
 "capture.annotation.blur" = "Blur";
+"capture.annotation.text" = "Text";
+"capture.annotation.number" = "Number";
 "capture.annotation.strokeWidth" = "Stroke Width";
 "capture.annotation.undo" = "Undo";
 "capture.annotation.redo" = "Redo";

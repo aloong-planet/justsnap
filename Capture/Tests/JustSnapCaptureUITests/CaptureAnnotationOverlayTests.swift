@@ -265,24 +265,3 @@ struct CaptureAnnotationOverlayTests {
         #expect(log.history.last == CaptureAnnotationHistory(canUndo: true, canRedo: false))
     }
 }
-
-/// An overlay with window A selected, the pixel scale of the screen so that handles exist.
-@MainActor
-private func selectedWindow() throws -> (FrozenCaptureOverlayController, NSWindow, SelectionLog) {
-    let (controller, panel, log) = try committedSnapOverlay(pixelScale: try primaryScreen().backingScaleFactor)
-    let height = try primaryScreen().frame.height
-    try click(panel, from: NSPoint(x: 250, y: height - 200), to: NSPoint(x: 250, y: height - 200))
-    #expect(log.frames.count == 1)
-    return (controller, panel, log)
-}
-
-/// A key press with command modifiers, delivered as the application delivers it: through `NSApp` to the key window.
-@MainActor
-private func pressKey(_ key: String, modifiers: NSEvent.ModifierFlags, in window: NSWindow) throws {
-    let event = try #require(NSEvent.keyEvent(
-        with: .keyDown, location: .zero, modifierFlags: modifiers,
-        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-        characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: key == "z" ? 6 : 16
-    ))
-    NSApp.sendEvent(event)
-}

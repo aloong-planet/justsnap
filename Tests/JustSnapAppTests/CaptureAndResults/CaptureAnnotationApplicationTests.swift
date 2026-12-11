@@ -27,6 +27,13 @@ extension ProviderApplicationTests {
         pixel[3] == 255 && pixel[2] > 150 && pixel[0] < 100
     }
 
+    /// How many pixels of a PNG in the box are the blue ink of text, which anti-aliasing leaves in every shade.
+    private static func countBlueInk(in image: PNGPixels, columns: Range<Int>, rows: Range<Int>) -> Int {
+        rows.reduce(0) { total, row in
+            total + columns.filter { looksBlue(image.pixel(x: $0, y: row)) }.count
+        }
+    }
+
     /// Chooses the Rectangle tool and blue, and draws the rectangle described above.
     @MainActor
     private static func drawBlueRectangle(overlay: NSWindow, toolbar: NSWindow) async throws {
@@ -77,6 +84,30 @@ extension ProviderApplicationTests {
             #expect(png.pixel(x: 100, y: 100) == Self.blue)
             #expect(png.pixel(x: 200, y: 100) == Self.white)
             #expect(fixture.imageSaver.requests.last?.png == saved, "the panel was given the annotated picture")
+        }
+    }
+
+    // The failure mode "Copy or Save is pressed while a text input is open".
+    @Test("Copy adds the text still being typed first, and the image on the clipboard has it")
+    func copyTakesTheTextBeingTyped() async throws {
+        try await withAnnotationFixture { fixture, _, _ in
+            let (overlay, toolbar) = try await completeSelection(fixture)
+            try await pressAnnotationControl(.tool(.text), in: toolbar)
+            try await pressAnnotationControl(.color(.blue), in: toolbar)
+            // The input opens at (120, 290), 20 points in and 10 down from the selection's top left; a T of 16 points
+            // (the default width) is 22 pixels across and 23 tall at 2 pixels per point.
+            try click(overlay, at: NSPoint(x: 120, y: 290))
+            let input = try requireFixture(overlay.firstResponder as? NSTextInputClient)
+            input.insertText("T", replacementRange: NSRange(location: NSNotFound, length: 0))
+            pumpNativeEvents(overlay)
+
+            try click(toolbar, at: try toolbarIconCenter(toolbar, fromEnd: 2))
+            try await eventually { fixture.clipboard.written.count == 1 }
+
+            let copied = try PNGPixels(png: try #require(fixture.clipboard.written.last))
+            #expect(Self.countBlueInk(in: copied, columns: 36..<72, rows: 20..<80) >= 20, "Copy has the typed T")
+            #expect(Self.countBlueInk(in: copied, columns: 36..<72, rows: 0..<19) == 0, "and nothing above where it hangs from")
+            #expect(!(overlay.firstResponder is NSTextView), "the input was closed by taking the image")
         }
     }
 

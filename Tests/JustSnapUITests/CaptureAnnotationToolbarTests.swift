@@ -14,10 +14,10 @@ import JustSnapCore
 // SwiftUI accessibility tree is not built in a test process, so the labels are read from the list the view
 // is drawn from, and the order of the controls on screen is proven by pressing at each one's position.
 private let englishLabels: [String?] = [
-    "Rectangle", "Ellipse", "Arrow", "Line", "Pen", "Mosaic", "Blur", nil, "Red", "Orange", "Green", "Blue", "Purple", "Black", "White", "Stroke Width", nil, "Undo", "Redo",
+    "Rectangle", "Ellipse", "Arrow", "Line", "Pen", "Mosaic", "Blur", "Text", "Number", nil, "Red", "Orange", "Green", "Blue", "Purple", "Black", "White", "Stroke Width", nil, "Undo", "Redo",
 ]
 private let chineseLabels: [String?] = [
-    "矩形", "椭圆", "箭头", "直线", "画笔", "马赛克", "模糊", nil, "红色", "橙色", "绿色", "蓝色", "紫色", "黑色", "白色", "粗细", nil, "撤销", "重做",
+    "矩形", "椭圆", "箭头", "直线", "画笔", "马赛克", "模糊", "文字", "序号", nil, "红色", "橙色", "绿色", "蓝色", "紫色", "黑色", "白色", "粗细", nil, "撤销", "重做",
 ]
 
 @Suite("Capture annotation toolbar", .serialized)
@@ -25,7 +25,7 @@ private let chineseLabels: [String?] = [
 struct CaptureAnnotationToolbarTests {
     // capture-annotation::REQ-001/AC-01
     @Test(
-        "the group lists the seven tools, a divider, the seven colours, the stroke width, a divider, Undo and Redo, each named in the UI language",
+        "the group lists the nine tools, a divider, the seven colours, the stroke width, a divider, Undo and Redo, each named in the UI language",
         arguments: [
             (language: EffectiveApplicationLanguage.english, labels: englishLabels),
             (language: EffectiveApplicationLanguage.simplifiedChinese, labels: chineseLabels),
@@ -78,12 +78,14 @@ struct CaptureAnnotationToolbarTests {
             CaptureAnnotationSettings(tool: .pen, color: .red),
             CaptureAnnotationSettings(tool: .mosaic, color: .red),
             CaptureAnnotationSettings(tool: .blur, color: .red),
-            CaptureAnnotationSettings(tool: .blur, color: .orange),
-            CaptureAnnotationSettings(tool: .blur, color: .green),
-            CaptureAnnotationSettings(tool: .blur, color: .blue),
-            CaptureAnnotationSettings(tool: .blur, color: .purple),
-            CaptureAnnotationSettings(tool: .blur, color: .black),
-            CaptureAnnotationSettings(tool: .blur, color: .white),
+            CaptureAnnotationSettings(tool: .text, color: .red),
+            CaptureAnnotationSettings(tool: .number, color: .red),
+            CaptureAnnotationSettings(tool: .number, color: .orange),
+            CaptureAnnotationSettings(tool: .number, color: .green),
+            CaptureAnnotationSettings(tool: .number, color: .blue),
+            CaptureAnnotationSettings(tool: .number, color: .purple),
+            CaptureAnnotationSettings(tool: .number, color: .black),
+            CaptureAnnotationSettings(tool: .number, color: .white),
         ])
     }
 
@@ -257,6 +259,11 @@ struct CaptureAnnotationToolbarTests {
             // blur_on (Material Symbols, filled, on a 960 unit grid whose top is -960): its dots reach 100 and 860 unit
             // across and 100 and 860 down, which are 2.5 and 21.5 of 24, and there is no stroke to add.
             (icon: LibraryIcon.blurOn, box: CGRect(x: 2.5, y: 2.5, width: 19, height: 19)),
+            // type (Lucide): the bar from (4, 4) to (20, 4) with its ends turned down to y 7, the stem from (12, 4) to
+            // (12, 20) and the foot from (9, 20) to (15, 20), so the drawing spans 4 to 20 both ways, plus the stroke.
+            (icon: LibraryIcon.type, box: CGRect(x: 3, y: 3, width: 18, height: 18)),
+            // circle-number-1 (Tabler): the circle of radius 9 round (12, 12), with a 1 inside it.
+            (icon: LibraryIcon.circleNumber1, box: CGRect(x: 2, y: 2, width: 20, height: 20)),
         ]
     )
     func shapeIconsSpanTheirDrawing(icon: LibraryIcon, box: CGRect) {
@@ -270,7 +277,7 @@ struct CaptureAnnotationToolbarTests {
     func toolsShowTheirIcons() {
         #expect(
             CaptureAnnotationTool.allCases.map(\.icon)
-                == [.rectangleHorizontal, .circle, .arrowUpRight, .slash, .pencil, .texture, .blurOn]
+                == [.rectangleHorizontal, .circle, .arrowUpRight, .slash, .pencil, .texture, .blurOn, .type, .circleNumber1]
         )
     }
 }

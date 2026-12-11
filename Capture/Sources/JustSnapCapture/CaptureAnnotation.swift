@@ -15,6 +15,8 @@ public enum CaptureAnnotationTool: CaseIterable, Equatable, Sendable {
     case pen
     case mosaic
     case blur
+    case text
+    case number
 }
 
 /// The colours the user can choose from, in the order the toolbar lists them.
@@ -107,6 +109,10 @@ public struct CaptureAnnotation: Equatable, Sendable {
         case mosaic(start: CGPoint, end: CGPoint)
         /// The box spanned by two corner points, shown as the frozen frame blurred.
         case blur(start: CGPoint, end: CGPoint)
+        /// Typed text, possibly over several lines, whose top-left corner is at `origin`.
+        case text(origin: CGPoint, text: String)
+        /// A filled circle centred on `center` with its number in it.
+        case number(center: CGPoint, number: Int)
     }
 
     /// A box under this many points on a side, or a line or arrow under this many points long, is dropped when the
@@ -118,8 +124,10 @@ public struct CaptureAnnotation: Equatable, Sendable {
     public private(set) var shape: Shape
     public let style: CaptureAnnotationStyle
 
-    /// Starts an annotation at the press point; `extend(to:)` follows the pointer.
-    public init(tool: CaptureAnnotationTool, at point: CGPoint, style: CaptureAnnotationStyle) {
+    /// Starts an annotation at the press point; `extend(to:)` follows the pointer. `number` is what a Number
+    /// annotation shows (`CaptureAnnotationScene.nextNumber`); the other tools ignore it. A Text annotation
+    /// starts empty, which is not kept (`hasUsableSize`): the typed text is given by `init(text:at:style:)`.
+    public init(tool: CaptureAnnotationTool, at point: CGPoint, style: CaptureAnnotationStyle, number: Int = 1) {
         switch tool {
         case .rectangle: shape = .rectangle(start: point, end: point)
         case .ellipse: shape = .ellipse(start: point, end: point)
@@ -128,14 +136,23 @@ public struct CaptureAnnotation: Equatable, Sendable {
         case .pen: shape = .pen(points: [point])
         case .mosaic: shape = .mosaic(start: point, end: point)
         case .blur: shape = .blur(start: point, end: point)
+        case .text: shape = .text(origin: point, text: "")
+        case .number: shape = .number(center: point, number: number)
         }
         self.style = style
     }
 
+    /// The text typed into an input whose top-left corner is at `point` (capture-annotation::REQ-002/AC-05).
+    public init(text: String, at point: CGPoint, style: CaptureAnnotationStyle) {
+        shape = .text(origin: point, text: text)
+        self.style = style
+    }
+
     /// Moves the end of the shape that follows the pointer; a pen stroke takes the point on to its path unless
-    /// the pointer has not moved since the last one.
+    /// the pointer has not moved since the last one. A number stays where it was pressed, and so does text.
     public mutating func extend(to point: CGPoint) {
         switch shape {
+        case .text, .number: return
         case let .rectangle(start, _): shape = .rectangle(start: start, end: point)
         case let .ellipse(start, _): shape = .ellipse(start: start, end: point)
         case let .arrow(start, _): shape = .arrow(start: start, end: point)
@@ -157,9 +174,10 @@ public struct CaptureAnnotation: Equatable, Sendable {
         }
     }
 
-    /// Whether the shape is big enough to keep once the pointer is released
+    /// Whether the annotation is worth keeping once the pointer is released or the text is added
     /// (capture-annotation::REQ-002/AC-06): a box needs 3 points on each side, a line or arrow 3 points of
-    /// length, and a pen stroke some movement.
+    /// length, and a pen stroke some movement; text needs something besides spaces and line breaks
+    /// (capture-annotation::REQ-002/AC-05), and a number is always kept.
     public var hasUsableSize: Bool {
         switch shape {
         case let .rectangle(start, end), let .ellipse(start, end), let .mosaic(start, end), let .blur(start, end):
@@ -168,6 +186,10 @@ public struct CaptureAnnotation: Equatable, Sendable {
             hypot(end.x - start.x, end.y - start.y) >= Self.minimumExtent
         case let .pen(points):
             points.count >= 2
+        case let .text(_, text):
+            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .number:
+            true
         }
     }
 
@@ -178,6 +200,13 @@ public struct CaptureAnnotation: Equatable, Sendable {
         switch shape {
         case let .mosaic(start, end), let .blur(start, end):
             return CGRect.spanned(by: [start, end])
+        case let .text(origin, text):
+            // The text hangs from its top-left corner, which is at the highest y of its box.
+            let size = CaptureAnnotationText.size(of: text, style: style)
+            return CGRect(x: origin.x, y: origin.y - size.height, width: size.width, height: size.height)
+        case let .number(center, _):
+            let radius = Self.numberRadius(width: style.width)
+            return CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius)
         case let .rectangle(start, end), let .ellipse(start, end), let .line(start, end):
             covered = CGRect.spanned(by: [start, end])
         case let .arrow(start, end):
@@ -188,6 +217,16 @@ public struct CaptureAnnotation: Equatable, Sendable {
             covered = CGRect.spanned(by: points)
         }
         return covered.insetBy(dx: -reach, dy: -reach)
+    }
+
+    /// The radius of a number's circle in points: 10 + width (capture-annotation::REQ-002/AC-04).
+    public static func numberRadius(width: Int) -> CGFloat {
+        10 + CGFloat(width)
+    }
+
+    /// The size of typed text in points: 12 + 2 × width (capture-annotation::REQ-002/AC-05).
+    public static func textFontSize(width: Int) -> CGFloat {
+        12 + 2 * CGFloat(width)
     }
 
     /// How long each of an arrow's two head strokes is, in points, for the chosen width.
