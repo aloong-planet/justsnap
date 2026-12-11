@@ -7,8 +7,8 @@ import JustSnapCaptureTestSupport
 
 // Keyboard-exclusive: its alert test reads the keyboard after suspending.
 // Not covered here, checked on the installed build: the event monitors that report pointer moves
-// while an overlay is pending (`observeEventPointerMoves`), which only real pointer moves through the
-// window server reach; these tests inject the moves instead. A drag passed through to the app under a
+// while an overlay is pending (`observeMonitoredPointerEvents`), which only real pointer events through the
+// window server reach; these tests inject the events instead. A drag passed through to the app under a
 // pending overlay is not observed, so the snap region stays put until the frame is attached.
 @Suite("Frozen capture overlay", .serialized, .keyboardExclusive)
 @MainActor
@@ -206,6 +206,27 @@ struct FrozenCaptureOverlayControllerTests {
 
         #expect(try renderedAlpha(panel, at: second) == 0)
         #expect(try renderedAlpha(panel, at: first) > 100)
+    }
+
+    // v1-core::REQ-005/AC-03, AC-04. A click passed through activates the app under the overlay, whose
+    // window then takes the keyboard (measured with a real click on Chrome, 2026-12-11); another key
+    // window stands in for it here.
+    @Test("a press passed through the pending overlay gives the keyboard back to it")
+    func pressPassedThroughReturnsKeyboard() throws {
+        let pointer = PointerMoves(at: NSPoint(x: 250, y: 250))
+        let controller = pointer.controller()
+        defer { controller.close() }
+        #expect(present(controller))
+        let other = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
+                            styleMask: [.titled], backing: .buffered, defer: false)
+        other.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+        other.makeKeyAndOrderFront(nil)
+        defer { other.orderOut(nil) }
+        #expect(!visibleOverlays().contains { $0.isKeyWindow })
+
+        pointer.press()
+
+        #expect(visibleOverlays().contains { $0.isKeyWindow })
     }
 
     @Test("pointer moves are observed only while an overlay is pending")
@@ -674,14 +695,14 @@ private func renderedAlpha(_ window: NSWindow, at point: NSPoint) throws -> UInt
     try renderedRGBA(window, at: point)[3]
 }
 
-/// The pointer as the overlay controller reads it, with the moves a pending overlay lets through
+/// The pointer as the overlay controller reads it, with the events a pending overlay lets through
 /// reported by hand instead of by event monitors.
 @MainActor
 private final class PointerMoves {
     var location: CGPoint
     /// Observations started and not yet stopped.
     private(set) var observing = 0
-    private var onMove: (@MainActor () -> Void)?
+    private var onEvent: (@MainActor (FrozenCaptureOverlayController.PassedPointerEvent) -> Void)?
 
     init(at location: CGPoint) {
         self.location = location
@@ -690,12 +711,12 @@ private final class PointerMoves {
     func controller() -> FrozenCaptureOverlayController {
         FrozenCaptureOverlayController(
             pointerLocation: { [unowned self] in location },
-            observePointerMoves: { [unowned self] onMove in
+            observePointerEvents: { [unowned self] onEvent in
                 observing += 1
-                self.onMove = onMove
+                self.onEvent = onEvent
                 return { [unowned self] in
                     observing -= 1
-                    self.onMove = nil
+                    self.onEvent = nil
                 }
             }
         )
@@ -704,7 +725,12 @@ private final class PointerMoves {
     /// Moves the pointer over the app under the overlay.
     func move(to point: CGPoint) {
         location = point
-        onMove?()
+        onEvent?(.moved)
+    }
+
+    /// Clicks the window under the overlay.
+    func press() {
+        onEvent?(.pressed)
     }
 }
 

@@ -9,14 +9,22 @@ import JustSnapCapture
 ///
 /// The pending overlay takes the keyboard but lets the mouse through, so the app
 /// under the pointer keeps its hover content until the frame is taken; its snap
-/// region follows pointer moves observed outside it. `commit` takes the mouse
+/// region follows pointer moves observed outside it, and it takes the keyboard back
+/// after a press passed through. `commit` takes the mouse
 /// (v1-core::REQ-005/AC-03, ADR-0013).
 @MainActor
 public final class FrozenCaptureOverlayController {
-    /// Starts observing pointer moves that the overlay itself does not receive and returns the call
+    /// A pointer event a pending overlay lets through to the window under it.
+    public enum PassedPointerEvent: Sendable {
+        case moved
+        /// A button pressed or released.
+        case pressed
+    }
+
+    /// Starts observing pointer events that the overlay itself does not receive and returns the call
     /// that stops observing them.
-    public typealias PointerMoveObservation = @MainActor (
-        _ onMove: @escaping @MainActor () -> Void
+    public typealias PointerEventObservation = @MainActor (
+        _ onEvent: @escaping @MainActor (PassedPointerEvent) -> Void
     ) -> @MainActor () -> Void
 
     public struct Selection {
@@ -32,8 +40,8 @@ public final class FrozenCaptureOverlayController {
     private weak var keyPanelBeforePause: CaptureOverlayPanel?
     private var pendingPanels: [CaptureOverlayPanel] = []
     private let pointerLocation: @MainActor () -> CGPoint
-    private let observePointerMoves: PointerMoveObservation
-    private var stopObservingPointerMoves: (@MainActor () -> Void)?
+    private let observePointerEvents: PointerEventObservation
+    private var stopObservingPointerEvents: (@MainActor () -> Void)?
 
     /// Displays covered by the current frozen overlay; a pending overlay does
     /// not change this until it is committed.
@@ -42,27 +50,33 @@ public final class FrozenCaptureOverlayController {
     }
 
     /// `pointerLocation` reads the pointer in global AppKit coordinates; the overlay opens with
-    /// the snap region under it before the pointer moves. `observePointerMoves` reports the moves
-    /// a pending overlay lets through.
+    /// the snap region under it before the pointer moves. `observePointerEvents` reports the pointer
+    /// events a pending overlay lets through.
     public init(
         pointerLocation: @escaping @MainActor () -> CGPoint = { NSEvent.mouseLocation },
-        observePointerMoves: @escaping PointerMoveObservation = FrozenCaptureOverlayController.observeEventPointerMoves
+        observePointerEvents: @escaping PointerEventObservation = FrozenCaptureOverlayController.observeMonitoredPointerEvents
     ) {
         self.pointerLocation = pointerLocation
-        self.observePointerMoves = observePointerMoves
+        self.observePointerEvents = observePointerEvents
     }
 
-    /// Pointer moves seen through event monitors: a global one for moves that reach other apps, which
+    /// Pointer events seen through event monitors: a global one for events that reach other apps, which
     /// needs no Accessibility access for mouse events, and a local one for JustSnap's own windows under
     /// the overlay. Both only observe; the events still reach their windows.
-    public static func observeEventPointerMoves(
-        _ onMove: @escaping @MainActor () -> Void
+    public static func observeMonitoredPointerEvents(
+        _ onEvent: @escaping @MainActor (PassedPointerEvent) -> Void
     ) -> @MainActor () -> Void {
-        let global = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { _ in
-            Task { @MainActor in onMove() }
+        let presses: NSEvent.EventTypeMask = [
+            .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp,
+        ]
+        let kind = { (event: NSEvent) -> PassedPointerEvent in event.type == .mouseMoved ? .moved : .pressed }
+        let global = NSEvent.addGlobalMonitorForEvents(matching: presses.union(.mouseMoved)) { event in
+            let passed = kind(event)
+            Task { @MainActor in onEvent(passed) }
         }
-        let local = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { event in
-            Task { @MainActor in onMove() }
+        let local = NSEvent.addLocalMonitorForEvents(matching: presses.union(.mouseMoved)) { event in
+            let passed = kind(event)
+            Task { @MainActor in onEvent(passed) }
             return event
         }
         return {
@@ -80,7 +94,7 @@ public final class FrozenCaptureOverlayController {
         onCancel: @escaping @MainActor () -> Void,
         onSelectionChanging: @escaping @MainActor (CGRect?, NSScreen) -> Void = { _, _ in }
     ) -> Bool {
-        stopPointerMoves()
+        stopPointerEvents()
         retire(pendingPanels)
         pendingPanels = NSScreen.screens.compactMap { screen in
             guard let displayID = screen.displayID else { return nil }
@@ -135,7 +149,7 @@ public final class FrozenCaptureOverlayController {
         for panel in panels {
             panel.orderOut(nil)
         }
-        stopObservingPointerMoves = observePointerMoves { [weak self] in self?.hoverPendingPanels() }
+        stopObservingPointerEvents = observePointerEvents { [weak self] event in self?.pointerPassed(event) }
         return true
     }
 
@@ -170,7 +184,7 @@ public final class FrozenCaptureOverlayController {
             // The frame is taken, so hover content under the pointer no longer matters.
             panel.ignoresMouseEvents = false
         }
-        stopPointerMoves()
+        stopPointerEvents()
         // The pointer may have moved since the last move observed.
         hover(framed)
         if !framed.contains(where: \.isKeyWindow) {
@@ -202,7 +216,7 @@ public final class FrozenCaptureOverlayController {
         guard !pendingPanels.isEmpty else { return }
         let withdrawn = pendingPanels
         pendingPanels.removeAll()
-        stopPointerMoves()
+        stopPointerEvents()
         for panel in panels {
             panel.orderFrontRegardless()
         }
@@ -224,7 +238,7 @@ public final class FrozenCaptureOverlayController {
         let retired = pendingPanels + panels
         pendingPanels.removeAll()
         panels.removeAll()
-        stopPointerMoves()
+        stopPointerEvents()
         retire(retired)
     }
 
@@ -269,8 +283,15 @@ public final class FrozenCaptureOverlayController {
         }
     }
 
-    private func hoverPendingPanels() {
-        hover(pendingPanels)
+    private func pointerPassed(_ event: PassedPointerEvent) {
+        switch event {
+        case .moved:
+            hover(pendingPanels)
+        case .pressed:
+            // The press may have activated the app under the overlay, which then takes the keyboard;
+            // take it back so `Esc` still reaches the capture.
+            pendingPanels.last?.makeKey()
+        }
     }
 
     private func hover(_ panels: [CaptureOverlayPanel]) {
@@ -280,9 +301,9 @@ public final class FrozenCaptureOverlayController {
         }
     }
 
-    private func stopPointerMoves() {
-        stopObservingPointerMoves?()
-        stopObservingPointerMoves = nil
+    private func stopPointerEvents() {
+        stopObservingPointerEvents?()
+        stopObservingPointerEvents = nil
     }
 
     private func retire(_ panels: [CaptureOverlayPanel]) {
