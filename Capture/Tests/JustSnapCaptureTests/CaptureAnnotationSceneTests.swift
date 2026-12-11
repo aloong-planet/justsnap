@@ -67,18 +67,6 @@ struct CaptureAnnotationSceneTests {
         scene.undo()
         #expect(scene.annotations == [rectangle(number: 1)])
     }
-
-    // capture-annotation::REQ-003/AC-02
-    @Test("a fresh scene keeps nothing of the previous one")
-    func freshSceneIsEmpty() {
-        var scene = CaptureAnnotationScene()
-        scene.add(rectangle(number: 1))
-        scene.undo()
-
-        scene = CaptureAnnotationScene()
-
-        #expect(scene.annotations.isEmpty && !scene.canUndo && !scene.canRedo)
-    }
 }
 
 @Suite("Capture annotation size")

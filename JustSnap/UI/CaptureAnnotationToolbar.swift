@@ -115,10 +115,12 @@ struct CaptureAnnotationControls: View {
 
     @ViewBuilder
     private func control(_ item: CaptureAnnotationToolbarItem) -> some View {
+        // Every control's tooltip and accessibility label is the list's own.
+        let label = item.label ?? ""
         switch item {
         case let .tool(tool):
             CaptureToolbarIconButton(
-                label: tool.title,
+                label: label,
                 isEnabled: true,
                 isSelected: state.settings.tool == tool,
                 iconSize: CaptureAnnotationToolbarMetrics.iconSize,
@@ -129,6 +131,7 @@ struct CaptureAnnotationControls: View {
         case let .color(color):
             CaptureAnnotationSwatch(
                 color: color,
+                label: label,
                 isSelected: state.settings.color == color,
                 action: { state.choose(color) }
             )
@@ -143,12 +146,12 @@ struct CaptureAnnotationControls: View {
             )
             .controlSize(.mini)
             .frame(width: CaptureAnnotationToolbarMetrics.sliderWidth)
-            .help(JustSnapStrings.annotationStrokeWidth)
-            .accessibilityLabel(JustSnapStrings.annotationStrokeWidth)
+            .help(label)
+            .accessibilityLabel(label)
             .accessibilityValue(String(state.settings.width))
         case .undo:
             CaptureToolbarIconButton(
-                label: JustSnapStrings.annotationUndo,
+                label: label,
                 isEnabled: state.history.canUndo,
                 iconSize: CaptureAnnotationToolbarMetrics.iconSize,
                 action: state.onUndo
@@ -157,7 +160,7 @@ struct CaptureAnnotationControls: View {
             }
         case .redo:
             CaptureToolbarIconButton(
-                label: JustSnapStrings.annotationRedo,
+                label: label,
                 isEnabled: state.history.canRedo,
                 iconSize: CaptureAnnotationToolbarMetrics.iconSize,
                 action: state.onRedo
@@ -173,6 +176,7 @@ struct CaptureAnnotationControls: View {
 /// One colour: its fill, and a ring inside its own box when it is the chosen one.
 private struct CaptureAnnotationSwatch: View {
     let color: CaptureAnnotationColor
+    let label: String
     let isSelected: Bool
     let action: () -> Void
 
@@ -202,9 +206,10 @@ private struct CaptureAnnotationSwatch: View {
                 )
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .help(color.title)
-        .accessibilityLabel(color.title)
+        // Hover and press show the toolbar's colours over the whole box, as on every other toolbar button.
+        .buttonStyle(CaptureToolbarButtonStyle(kind: .icon))
+        .help(label)
+        .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Testing
 import JustSnapCapture
+import JustSnapCaptureTestSupport
 import JustSnapCore
 import JustSnapUI
 @testable import JustSnapApp
@@ -14,11 +15,17 @@ import JustSnapUI
 // drags, and the rectangle drawn in it is (150, 230)-(250, 270): in the 400 × 200 pixel capture its left
 // edge is at pixel column 100, its top edge at row 60, and a 2 point stroke covers 4 pixels around them.
 // Not covered here, checked on the installed build: the real clipboard and save panel, and drawing
-// with a physical pointer.
+// with a physical pointer. Also not covered: the alert shown when the annotations cannot be drawn into the crop,
+// because a crop that cannot be read cannot be made through the public interface.
 extension ProviderApplicationTests {
     private static let blue = [45, 132, 196, 255]
     private static let white = [255, 255, 255, 255]
     private static let selection = CGRect(x: 100, y: 200, width: 200, height: 100)
+
+    /// Whether a pixel the overlay shows is the blue stroke: the layer is composited with some softness at an edge.
+    private static func looksBlue(_ pixel: [Int]) -> Bool {
+        pixel[3] == 255 && pixel[2] > 150 && pixel[0] < 100
+    }
 
     /// Chooses the Rectangle tool and blue, and draws the rectangle described above.
     @MainActor
@@ -39,16 +46,14 @@ extension ProviderApplicationTests {
             try click(toolbar, at: try toolbarIconCenter(toolbar, fromEnd: 2))
             try await eventually { fixture.clipboard.written.count == 1 }
 
-            let png = try #require(fixture.clipboard.written.last)
-            #expect(try pngSize(png) == (400, 200), "200 × 100 points at 2 pixels per point")
-            #expect(try pngPixel(png, x: 100, y: 100) == Self.blue, "the left edge")
+            let png = try PNGPixels(png: try #require(fixture.clipboard.written.last))
+            #expect(png.width == 400 && png.height == 200, "200 × 100 points at 2 pixels per point")
+            #expect(png.pixel(x: 100, y: 100) == Self.blue, "the left edge")
             // The 2 point stroke is 4 pixels wide: columns 98 to 101.
-            #expect(try pngPixel(png, x: 98, y: 100) == Self.blue)
-            #expect(try pngPixel(png, x: 97, y: 100) == Self.white)
-            #expect(try pngPixel(png, x: 102, y: 100) == Self.white)
-            #expect(try pngPixel(png, x: 200, y: 60) == Self.blue, "the top edge")
-            #expect(try pngPixel(png, x: 200, y: 100) == Self.white, "inside the outline")
-            #expect(try pngPixel(png, x: 350, y: 100) == Self.white)
+            #expect(png.columns(at: 100, matching: Self.blue, in: 90..<110) == [98, 99, 100, 101])
+            #expect(png.pixel(x: 200, y: 60) == Self.blue, "the top edge")
+            #expect(png.pixel(x: 200, y: 100) == Self.white, "inside the outline")
+            #expect(png.pixel(x: 350, y: 100) == Self.white)
         }
     }
 
@@ -66,11 +71,12 @@ extension ProviderApplicationTests {
             try click(toolbar, at: try toolbarIconCenter(toolbar, fromEnd: 1))
             try await eventually { try mainScreenOverlay() == nil && captureToolbar() == nil }
 
-            let png = try Data(contentsOf: target)
-            #expect(try pngSize(png) == (400, 200))
-            #expect(try pngPixel(png, x: 100, y: 100) == Self.blue)
-            #expect(try pngPixel(png, x: 200, y: 100) == Self.white)
-            #expect(fixture.imageSaver.requests.last?.png == png, "the panel was given the annotated picture")
+            let saved = try Data(contentsOf: target)
+            let png = try PNGPixels(png: saved)
+            #expect(png.width == 400 && png.height == 200)
+            #expect(png.pixel(x: 100, y: 100) == Self.blue)
+            #expect(png.pixel(x: 200, y: 100) == Self.white)
+            #expect(fixture.imageSaver.requests.last?.png == saved, "the panel was given the annotated picture")
         }
     }
 
@@ -181,10 +187,10 @@ extension ProviderApplicationTests {
                 }
                 return !fixture.clipboard.written.isEmpty
             }
-            let png = try #require(fixture.clipboard.written.last)
-            #expect(try pngPixel(png, x: 100, y: 100) == Self.blue, "the first rectangle is still there")
+            let png = try PNGPixels(png: try #require(fixture.clipboard.written.last))
+            #expect(png.pixel(x: 100, y: 100) == Self.blue, "the first rectangle is still there")
             // A second rectangle would have its left edge 20 points into the selection, at column 40.
-            #expect(try pngPixel(png, x: 40, y: 100) == Self.white)
+            #expect(png.pixel(x: 40, y: 100) == Self.white)
         }
     }
 
@@ -197,20 +203,27 @@ extension ProviderApplicationTests {
             try await eventually { await fixture.http.imageRequests.count == 1 }
             #expect(model.isRunningResultRequest)
 
+            // The rectangle's left edge, middle row, as the overlay shows it on screen.
+            let edge = NSPoint(x: 150, y: 250)
             try await Self.drawBlueRectangle(overlay: overlay, toolbar: toolbar)
+            #expect(Self.looksBlue(try overlayPixel(overlay, at: edge)), "the rectangle shows while a request runs")
+
             try click(toolbar, at: try toolbarIconCenter(toolbar, fromEnd: 2))
             try click(toolbar, at: try toolbarIconCenter(toolbar, fromEnd: 1))
+            await settleToolbarAction(toolbar)
             #expect(fixture.clipboard.written.isEmpty && fixture.imageSaver.requests.isEmpty, "Copy and Save are disabled")
 
             try await pressAnnotationControl(.undo, in: toolbar)
+            #expect(try overlayPixel(overlay, at: edge) == Self.white, "the Undo button removed the rectangle")
             try await pressAnnotationControl(.redo, in: toolbar)
+            #expect(Self.looksBlue(try overlayPixel(overlay, at: edge)), "the Redo button brought it back")
 
             try await fixture.http.finishImage(source: "Extracted")
             try await waitForResultIdle(model)
             try click(toolbar, at: try toolbarIconCenter(toolbar, fromEnd: 2))
             try await eventually { fixture.clipboard.written.count == 1 }
-            let png = try #require(fixture.clipboard.written.last)
-            #expect(try pngPixel(png, x: 100, y: 100) == Self.blue, "the rectangle came back with Redo")
+            let png = try PNGPixels(png: try #require(fixture.clipboard.written.last))
+            #expect(png.pixel(x: 100, y: 100) == Self.blue)
         }
     }
 
@@ -232,4 +245,79 @@ extension ProviderApplicationTests {
             #expect(fixture.clipboard.written.last == (try await expectedCapture(of: Self.selection, on: display)))
         }
     }
+}
+
+// MARK: - Helpers of these tests
+
+/// Runs a capture-ready model that may make image requests, on a synthetic display of `pixelScale` pixels per
+/// point, and hands the display to the test so it can compute what a crop of it must be.
+@MainActor
+private func withAnnotationFixture(
+    pixelScale: CGFloat = 2,
+    _ body: @MainActor (ApplicationFixture, JustSnapApplicationModel, FrozenCaptureDisplay) async throws -> Void
+) async throws {
+    try await withFixture { fixture in
+        fixture.permissionGranted = true
+        let display = try syntheticDisplay(pixelScale: pixelScale)
+        await fixture.capture.provide(display)
+        fixture.displayGeometries = [display.geometry]
+        await fixture.http.allowImageRequests()
+        try await fixture.withModel { model in
+            try await makeCaptureReady(model, key: "fixture-annotation-key")
+            try await body(fixture, model, display)
+        }
+    }
+}
+
+/// The Capture of a selection given in the overlay's points: the display's frozen frame cropped as the app crops it.
+private func expectedCapture(of selection: CGRect, on display: FrozenCaptureDisplay) async throws -> Data {
+    let corners = [CGPoint(x: selection.minX, y: selection.minY), CGPoint(x: selection.maxX, y: selection.maxY)].map {
+        CaptureCoordinateMapper.pixelPoint(
+            fromLocalAppKitPoint: CapturePoint(x: $0.x, y: $0.y), geometry: display.geometry
+        )
+    }
+    let pixels = CaptureSelectionSession.integralRect(from: corners[0], to: corners[1], geometry: display.geometry)
+    return try await SRGBPNGCropper().cropPNG(frame: display.frame, displayID: display.geometry.displayID, pixelRect: pixels)
+}
+
+/// Presses a control of the toolbar's annotation group, where it renders: counted from the toolbar's right end.
+@MainActor
+private func pressAnnotationControl(_ item: CaptureAnnotationToolbarItem, in toolbar: NSWindow) async throws {
+    pumpNativeEvents(toolbar)
+    let bounds = try requireFixture(toolbar.contentView).bounds
+    let gap = JustSnapUIConstants.toolbarControlGap
+    let items = CaptureAnnotationToolbarItem.group
+    let index = try requireFixture(items.firstIndex(of: item))
+    let groupLeft = operationsRightEdge(in: bounds) + gap + 1 + gap
+    let before = items[..<index].map { CaptureAnnotationToolbarMetrics.width(of: $0) + gap }.reduce(0, +)
+    try click(toolbar, at: NSPoint(
+        x: groupLeft + before + CaptureAnnotationToolbarMetrics.width(of: item) / 2,
+        y: bounds.midY
+    ))
+    await settleToolbarAction(toolbar)
+}
+
+/// A command-key press, delivered as the application delivers it: through `NSApp` to the key window.
+@MainActor
+private func pressCommandKey(_ key: String, in window: NSWindow) throws {
+    NSApp.sendEvent(try requireFixture(NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [.command],
+        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+        characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: key == "z" ? 6 : 16
+    )))
+}
+
+/// Red, green, blue and alpha the overlay renders at one point of its window.
+@MainActor
+private func overlayPixel(_ overlay: NSWindow, at point: NSPoint) throws -> [Int] {
+    let layer = try requireFixture(overlay.contentView?.layer)
+    let space = try requireFixture(CGColorSpace(name: CGColorSpace.sRGB))
+    let context = try requireFixture(CGContext(
+        data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+        space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ))
+    context.translateBy(x: -point.x, y: -point.y)
+    layer.render(in: context)
+    let data = try requireFixture(context.data)
+    return (0..<4).map { Int(data.load(fromByteOffset: $0, as: UInt8.self)) }
 }

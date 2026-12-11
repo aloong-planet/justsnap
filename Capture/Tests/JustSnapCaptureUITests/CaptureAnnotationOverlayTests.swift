@@ -41,6 +41,40 @@ struct CaptureAnnotationOverlayTests {
         #expect(log.history.last == CaptureAnnotationHistory(canUndo: true, canRedo: false))
     }
 
+    // capture-annotation::REQ-001/AC-04
+    @Test("a rectangle is drawn with the colour and width set when it was started, and a later change leaves it alone")
+    func colourAndWidthApplyToTheNextAnnotation() throws {
+        let height = try primaryScreen().frame.height
+        let (controller, panel, _) = try selectedWindow()
+        defer { controller.close() }
+        controller.annotationSettings = CaptureAnnotationSettings(tool: .rectangle, color: .red, width: 6)
+        try drag(panel, from: NSPoint(x: 150, y: height - 250), to: NSPoint(x: 250, y: height - 150))
+
+        controller.annotationSettings.color = .blue
+        controller.annotationSettings.width = 2
+        try drag(panel, from: NSPoint(x: 110, y: height - 290), to: NSPoint(x: 140, y: height - 260))
+
+        // Layers are composited with a little softness at an edge, so the stroke is read by what is clearly in it
+        // and clearly outside it. The red top edge is on y = H − 150 and 6 points wide, so the pixel 2 points
+        // above its centre line is in it (as is the one 1 point below), and one 4 points above is not. The blue one is on y = H − 260 and 2
+        // points wide, so the pixels 2 and 3 points above its centre line are not in it.
+        func pixel(_ x: CGFloat, _ y: CGFloat) throws -> [UInt8] {
+            try renderedRGBA(panel, at: NSPoint(x: x, y: y))
+        }
+        for y in [height - 152, height - 151, height - 150, height - 149] {
+            let red = try pixel(200, y)
+            #expect(red[3] >= 250 && red[0] > 200 && red[1] < 80 && red[2] < 80, "red at \(y): \(red)")
+        }
+        for y in [height - 155, height - 146] {
+            #expect(try pixel(200, y)[3] == 0, "no red at \(y)")
+        }
+        let blue = try pixel(125, height - 260)
+        #expect(blue[3] >= 250 && blue[2] > 150 && blue[0] < 100, "blue on its centre line: \(blue)")
+        for y in [height - 263, height - 262, height - 258, height - 257] {
+            #expect(try pixel(125, y)[3] == 0, "no blue at \(y)")
+        }
+    }
+
     // capture-annotation::REQ-002/AC-01
     @Test("with a tool selected the selection shows no handles, and shows them again when it is deselected")
     func toolHidesHandles() throws {

@@ -1,6 +1,5 @@
 import AppKit
 import Foundation
-import ImageIO
 import Testing
 import JustSnapCapture
 import JustSnapCaptureTestSupport
@@ -55,7 +54,7 @@ struct CaptureAnnotationFlowTests {
             // Without a tool the selection moves 20 points to the right; the rectangle stays at x = 150 on the screen.
             flow.annotationSettings.tool = nil
             try drag(overlay, from: NSPoint(x: 200, y: 250), to: NSPoint(x: 220, y: 250))
-            let moved = try pixels(of: try #require(await flow.currentAnnotatedSelectionPNG()))
+            let moved = try PNGPixels(png: try #require(await flow.currentAnnotatedSelectionPNG()))
 
             #expect(moved.width == 200 * scale && moved.height == 100 * scale)
             // The rectangle's left edge is 30 points into the moved selection, at its middle row, 2 points wide.
@@ -65,31 +64,14 @@ struct CaptureAnnotationFlowTests {
             // Where it was relative to the old selection, 50 points in, there is nothing.
             #expect(moved.pixel(x: 50 * scale, y: 50 * scale) == Self.white)
 
-            // A new selection starts the annotations and their history over.
-            try drag(overlay, from: NSPoint(x: 500, y: 500), to: NSPoint(x: 600, y: 600))
+            // A new selection starts the annotations and their history over: this one covers the whole rectangle, so
+            // its picture would show it had it been kept.
+            try drag(overlay, from: NSPoint(x: 60, y: 150), to: NSPoint(x: 280, y: 290))
             let plain = try #require(await flow.currentSelectionPNG())
             #expect(await flow.currentAnnotatedSelectionPNG() == plain, "nothing is drawn, so the PNG is the capture")
             #expect(handlers.history.last == CaptureAnnotationHistory(canUndo: false, canRedo: false))
             flow.undoAnnotation()
             #expect(await flow.currentAnnotatedSelectionPNG() == plain, "Undo has nothing of the old selection to reach")
-        }
-    }
-
-    // capture-annotation::REQ-004/AC-02: the Capture itself never carries what is drawn.
-    @Test("the capture that actions other than Copy and Save use is the same with and without annotations")
-    func captureStaysWithoutAnnotations() async throws {
-        try await withFlow { flow, handlers in
-            #expect(await flow.start(handlers: handlers.value) == .committed)
-            let overlay = try primaryOverlay()
-            try drag(overlay, from: NSPoint(x: 100, y: 200), to: NSPoint(x: 300, y: 300))
-            let before = try #require(await flow.currentSelectionPNG())
-
-            flow.annotationSettings = CaptureAnnotationSettings(tool: .rectangle, color: .red, width: 4)
-            try drag(overlay, from: NSPoint(x: 150, y: 230), to: NSPoint(x: 250, y: 270))
-
-            #expect(await flow.currentSelectionPNG() == before)
-            #expect(flow.confirmedSelection?.png == before)
-            #expect(await flow.currentAnnotatedSelectionPNG() != before)
         }
     }
 
@@ -141,27 +123,25 @@ private final class HandlerLog {
     }
 }
 
-private struct PixelGrid {
-    let width: Int
-    let height: Int
-    let bytes: [UInt8]
-
-    func pixel(x: Int, y: Int) -> [Int] {
-        let offset = (y * width + x) * 4
-        return bytes[offset..<offset + 4].map(Int.init)
-    }
-}
-
-/// A decoded PNG, rows counted from the top.
-private func pixels(of png: Data) throws -> PixelGrid {
-    let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
-    let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
-    var buffer = [UInt8](repeating: 0, count: image.width * image.height * 4)
-    let colorSpace = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-    let context = try #require(CGContext(
-        data: &buffer, width: image.width, height: image.height, bitsPerComponent: 8,
-        bytesPerRow: image.width * 4, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-    ))
-    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-    return PixelGrid(width: image.width, height: image.height, bytes: buffer)
+/// A display whose frozen frame is white at the screen's real pixel size, so that a crop of it is a real image.
+private func makeWhiteDisplay(id: UInt32, screen: NSScreen) -> FrozenCaptureDisplay {
+    let scale = screen.backingScaleFactor
+    let width = Int(screen.frame.width * scale)
+    let height = Int(screen.frame.height * scale)
+    let context = CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )!
+    context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    return FrozenCaptureDisplay(
+        geometry: CaptureDisplayGeometry(
+            displayID: id,
+            logicalX: screen.frame.minX, logicalY: screen.frame.minY,
+            logicalWidth: screen.frame.width, logicalHeight: screen.frame.height,
+            pixelWidth: width, pixelHeight: height, rotationDegrees: 0
+        ),
+        frame: FrozenDisplayFrame(image: context.makeImage()!)
+    )
 }

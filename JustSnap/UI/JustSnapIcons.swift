@@ -5,8 +5,8 @@ import JustSnapCore
 // substitutes text, Unicode glyphs, or emoji for interface icons.
 // Two explicitly approved exceptions follow:
 // - The Provider identity monograms below reproduce the prototype's labels, not generic action icons.
-// - The capture toolbar's annotation icons are Lucide's, the ones the Transfer app uses: the user asked for
-//   them by name ("including the icons", capture-annotation::REQ-001/AC-02). See `LibraryIcon`.
+// - The capture toolbar's annotation icons are the library icons that capture-annotation::REQ-001/AC-02 names.
+//   See `LibraryIcon`.
 enum JustSnapIcon: String {
     case extract = "text.alignleft"
     case translate = "character.book.closed"
@@ -140,8 +140,7 @@ struct FloppyDiskIcon: View {
 }
 
 /// Icons of an icon library, drawn from the library's own published geometry instead of an SF Symbol: the
-/// capture toolbar's annotation icons (capture-annotation::REQ-001/AC-02), which are the Lucide icons the
-/// Transfer app shows.
+/// capture toolbar's annotation icons (capture-annotation::REQ-001/AC-02).
 ///
 /// Each icon is the elements of the library's SVG file on its 24 × 24 grid, copied as published and drawn
 /// with CoreGraphics through `SVGPathData`. Loading the SVG as an `NSImage` would be less code, but it was only

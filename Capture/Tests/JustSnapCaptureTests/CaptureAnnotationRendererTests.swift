@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import JustSnapCaptureTestSupport
 import Testing
 @testable import JustSnapCapture
 
@@ -23,7 +24,7 @@ struct CaptureAnnotationRendererTests {
         let second = rectangle(from: (30, 25), to: (55, 35), color: .blue, width: 3)
 
         let output = try render([first, second])
-        let image = try PixelImage(png: output)
+        let image = try PNGPixels(png: output)
 
         #expect(image.width == 100 && image.height == 80)
         // The first rectangle's top edge is on row 4 and 2 points wide: rows 2 and 3, 4 and 5.
@@ -38,22 +39,21 @@ struct CaptureAnnotationRendererTests {
     }
 
     // capture-annotation::REQ-004/AC-01
-    @Test("a rectangle near the top of the selection ends up near the top of the picture")
-    func orientationFollowsThePicture() throws {
-        let output = try render([rectangle(from: (20, 48), to: (50, 58), color: .red, width: 2)])
-        let image = try PixelImage(png: output)
-
-        #expect(image.pixel(x: 50, y: 4) == Self.red)
-        #expect(image.pixel(x: 50, y: 24) == Self.red)
-        #expect(image.pixel(x: 50, y: 60) == Self.white)
-    }
-
-    // capture-annotation::REQ-004/AC-01
     @Test("with no annotation the PNG is the capture, byte for byte")
     func noAnnotationReturnsTheCapture() throws {
         let capture = try whitePNG()
 
         #expect(try render([], capture: capture) == capture)
+    }
+
+    // The throw is what the host turns into its copy-failed and save-failed alerts.
+    @Test("a capture that cannot be read as an image is an error, not an unannotated picture")
+    func unreadableCaptureThrows() {
+        let rectangle = rectangle(from: (20, 48), to: (50, 58), color: .red, width: 2)
+
+        #expect(throws: CaptureAnnotationRenderError.unreadableCapture) {
+            try render([rectangle], capture: Data("not a PNG".utf8))
+        }
     }
 
     // capture-annotation::REQ-003/AC-01
@@ -71,7 +71,7 @@ struct CaptureAnnotationRendererTests {
         // Its right edge is at x 70, outside the selection; its left edge at x 40 is inside.
         let straddling = rectangle(from: (40, 30), to: (70, 50), color: .red, width: 2)
 
-        let image = try PixelImage(png: try render([straddling]))
+        let image = try PNGPixels(png: try render([straddling]))
 
         #expect(image.columns(at: 40, matching: Self.red, in: 0..<100) == [58, 59, 60, 61])
         #expect(image.pixel(x: 99, y: 40) == Self.white, "the part beyond the selection's right edge is not drawn")
@@ -119,41 +119,4 @@ private func whitePNG(width: Int = 100, height: Int = 80) throws -> Data {
     context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
     context.fill(CGRect(x: 0, y: 0, width: width, height: height))
     return try encodeSRGBPNG(try #require(context.makeImage()))
-}
-
-/// A decoded PNG whose pixels are read as red, green, blue, alpha, rows counted from the top.
-private struct PixelImage {
-    let width: Int
-    let height: Int
-    private let bytes: [UInt8]
-
-    init(png: Data) throws {
-        let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
-        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
-        width = image.width
-        height = image.height
-        var buffer = [UInt8](repeating: 0, count: width * height * 4)
-        let colorSpace = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-        let context = try #require(CGContext(
-            data: &buffer, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-            space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ))
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        bytes = buffer
-    }
-
-    func pixel(x: Int, y: Int) -> [Int] {
-        let offset = (y * width + x) * 4
-        return bytes[offset..<offset + 4].map(Int.init)
-    }
-
-    /// The rows in `range` whose pixel in column `x` is `color`.
-    func rows(at x: Int, matching color: [Int], in range: Range<Int>) -> [Int] {
-        range.filter { pixel(x: x, y: $0) == color }
-    }
-
-    /// The columns in `range` whose pixel in row `y` is `color`.
-    func columns(at y: Int, matching color: [Int], in range: Range<Int>) -> [Int] {
-        range.filter { pixel(x: $0, y: y) == color }
-    }
 }

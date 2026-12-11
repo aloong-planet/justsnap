@@ -153,7 +153,7 @@ struct CaptureAnnotationToolbarTests {
     }
 
     // capture-annotation::REQ-001/AC-04
-    @Test("the stroke width starts at 2, moves within 1 to 6, and a colour or width applies from the next annotation")
+    @Test("the stroke width starts at 2 and stays within 1 to 6, and each change of width or colour is passed on")
     func widthAndColourSettings() {
         let log = ActionLog()
         let state = CaptureAnnotationToolbarState()

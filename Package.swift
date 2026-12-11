@@ -67,7 +67,8 @@ let package = Package(
             dependencies: ["JustSnapCapture", "JustSnapCaptureUI"],
             path: "Capture/Example"
         ),
-        // Test-only: shared by test targets that open windows, never linked into the app.
+        // Test-only: shared by test targets (the keyboard trait of the ones that open windows, the PNG pixel
+        // reader), never linked into the app.
         .target(
             name: "JustSnapCaptureTestSupport",
             path: "Capture/Tests/JustSnapCaptureTestSupport"
@@ -79,7 +80,7 @@ let package = Package(
         ),
         .testTarget(
             name: "JustSnapCaptureTests",
-            dependencies: ["JustSnapCapture"],
+            dependencies: ["JustSnapCapture", "JustSnapCaptureTestSupport"],
             path: "Capture/Tests/JustSnapCaptureTests"
         ),
         .testTarget(

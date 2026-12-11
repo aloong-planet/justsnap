@@ -1429,12 +1429,24 @@ final class JustSnapApplicationModel: ObservableObject {
                 onStart: startOperation,
                 onTargetLanguageChange: changeLanguage,
                 onCopy: { [weak self] in
-                    self?.runCaptureAction(generation: generation, image: .annotated) { png in
+                    self?.runCaptureAction(
+                        generation: generation,
+                        image: .annotated(
+                            failureTitle: JustSnapLocalization.localizedString(forKey: "capture.copyFailed.title"),
+                            failureBody: JustSnapLocalization.localizedString(forKey: "capture.copyFailed.body")
+                        )
+                    ) { png in
                         await self?.copyCapturedImage(png, generation: generation)
                     }
                 },
                 onSave: { [weak self] in
-                    self?.runCaptureAction(generation: generation, image: .annotated) { png in
+                    self?.runCaptureAction(
+                        generation: generation,
+                        image: .annotated(
+                            failureTitle: JustSnapLocalization.localizedString(forKey: "capture.saveFailed.title"),
+                            failureBody: JustSnapLocalization.localizedString(forKey: "capture.saveFailed.body")
+                        )
+                    ) { png in
                         await self?.saveCapturedImage(png, generation: generation)
                     }
                 },
@@ -1452,7 +1464,8 @@ final class JustSnapApplicationModel: ObservableObject {
         /// The Capture, without annotations: what is sent to the model and stored (ADR-0022).
         case original
         /// The Capture with the annotations drawn in: what Copy and Save produce (capture-annotation::REQ-004/AC-01).
-        case annotated
+        /// The text of the alert shown when the annotations cannot be drawn into the crop.
+        case annotated(failureTitle: String, failureBody: String)
     }
 
     /// Runs a toolbar action with the crop of the selection as it is now, after any adjustment still
@@ -1465,9 +1478,17 @@ final class JustSnapApplicationModel: ObservableObject {
         guard activeCaptureGeneration == generation, !captureActionInProgress else { return }
         captureActionInProgress = true
         Task {
-            let png = switch image {
-            case .original: await captureFlow.currentSelectionPNG()
-            case .annotated: await captureFlow.currentAnnotatedSelectionPNG()
+            let png: Data?
+            switch image {
+            case .original:
+                png = await captureFlow.currentSelectionPNG()
+            case let .annotated(failureTitle, failureBody):
+                png = await captureFlow.currentAnnotatedSelectionPNG()
+                // A selection whose annotations cannot be drawn in is a failure the user is told of, as a failed
+                // copy or save is, not a press that does nothing.
+                if png == nil, activeCaptureGeneration == generation, captureFlow.confirmedSelection != nil {
+                    await presentCaptureActionFailure(title: failureTitle, body: failureBody)
+                }
             }
             if activeCaptureGeneration == generation, let png {
                 await action(png)

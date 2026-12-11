@@ -170,26 +170,3 @@ struct FrozenDisplays: FrozenDisplayCapturing {
 struct NoWindows: CaptureWindowListing {
     func captureWindowSnapshot() async -> CaptureWindowSnapshot? { nil }
 }
-
-/// A display whose frozen frame is white at the screen's real pixel size, so that a crop of it is a real image.
-func makeWhiteDisplay(id: UInt32, screen: NSScreen) -> FrozenCaptureDisplay {
-    let scale = screen.backingScaleFactor
-    let width = Int(screen.frame.width * scale)
-    let height = Int(screen.frame.height * scale)
-    let context = CGContext(
-        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-        space: CGColorSpace(name: CGColorSpace.sRGB)!,
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-    )!
-    context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
-    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-    return FrozenCaptureDisplay(
-        geometry: CaptureDisplayGeometry(
-            displayID: id,
-            logicalX: screen.frame.minX, logicalY: screen.frame.minY,
-            logicalWidth: screen.frame.width, logicalHeight: screen.frame.height,
-            pixelWidth: width, pixelHeight: height, rotationDegrees: 0
-        ),
-        frame: FrozenDisplayFrame(image: context.makeImage()!)
-    )
-}
