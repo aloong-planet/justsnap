@@ -48,18 +48,6 @@ struct CaptureFlowTests {
     }
 }
 
-private struct GrantedPermission: ScreenCapturePermissionChecking {
-    func hasScreenCaptureAccess() -> Bool { true }
-}
-
-private struct FrozenDisplays: FrozenDisplayCapturing {
-    let display: FrozenCaptureDisplay
-
-    func captureFrozenDisplays() async throws(CaptureDiscoveryError) -> FrozenDisplayBatch {
-        FrozenDisplayBatch(displays: [display], failures: [])
-    }
-}
-
 /// Each crop is "crop N", N counting the crops made.
 private actor NumberedCrops: CaptureImageCropping {
     private var count = 0
@@ -68,8 +56,4 @@ private actor NumberedCrops: CaptureImageCropping {
         count += 1
         return Data("crop \(count)".utf8)
     }
-}
-
-private struct NoWindows: CaptureWindowListing {
-    func captureWindowSnapshot() async -> CaptureWindowSnapshot? { nil }
 }

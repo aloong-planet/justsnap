@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import JustSnapCapture
+import JustSnapCaptureUI
 import Testing
 
 // Overlay windows and pointer events shared by the overlay and capture-flow tests.
@@ -72,4 +73,123 @@ func drag(_ window: NSWindow, from start: NSPoint, to end: NSPoint) throws {
     try send(.leftMouseDown, at: start, to: window)
     try send(.leftMouseDragged, at: end, to: window)
     try send(.leftMouseUp, at: end, to: window)
+}
+
+func twoWindowResolver() -> CaptureSnapRegionResolver {
+    resolver(windows: [
+        CGRect(x: 100, y: 100, width: 300, height: 200),
+        CGRect(x: 600, y: 100, width: 300, height: 200),
+    ])
+}
+
+func resolver(windows bounds: [CGRect]) -> CaptureSnapRegionResolver {
+    let windows = bounds.map {
+        CaptureWindowSnapshotEntry(ownerProcessID: 4242, layer: 0, alpha: 1, isOnScreen: true, bounds: $0)
+    }
+    return CaptureSnapRegionResolver(
+        snapshot: CaptureWindowSnapshot(windows: windows, dockProcessID: nil),
+        excludedProcessID: ProcessInfo.processInfo.processIdentifier
+    )
+}
+
+@MainActor
+func click(_ window: NSWindow, from down: NSPoint, to up: NSPoint) throws {
+    try send(.leftMouseDown, at: down, to: window)
+    try send(.leftMouseUp, at: up, to: window)
+}
+
+/// Red, green, blue and alpha the overlay renders at one point of its window.
+@MainActor
+func renderedRGBA(_ window: NSWindow, at point: NSPoint) throws -> [UInt8] {
+    let layer = try #require(window.contentView?.layer)
+    let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+    let context = try #require(CGContext(
+        data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+        space: space,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ))
+    context.translateBy(x: -point.x, y: -point.y)
+    layer.render(in: context)
+    let data = try #require(context.data)
+    return (0..<4).map { data.load(fromByteOffset: $0, as: UInt8.self) }
+}
+
+/// Alpha the overlay renders at one point of its window.
+@MainActor
+func renderedAlpha(_ window: NSWindow, at point: NSPoint) throws -> UInt8 {
+    try renderedRGBA(window, at: point)[3]
+}
+
+/// Selections made on an overlay, collected by reference so tests can read them after events.
+@MainActor
+final class SelectionLog {
+    var frames: [CGRect] = []
+    /// Frames reported while a confirmed selection is adjusted; `nil` when a press outside discards it.
+    var changes: [CGRect?] = []
+    /// What Undo and Redo could do, each time it changed.
+    var history: [CaptureAnnotationHistory] = []
+}
+
+/// A committed overlay on the primary display with the two-window snap regions attached.
+@MainActor
+func committedSnapOverlay(
+    pixelScale: CGFloat? = nil
+) throws -> (FrozenCaptureOverlayController, NSWindow, SelectionLog) {
+    let screen = try primaryScreen()
+    let log = SelectionLog()
+    let controller = FrozenCaptureOverlayController()
+    let presented = controller.presentPending(
+        onSelection: { log.frames.append($0.screenFrame) },
+        onCancel: {},
+        onSelectionChanging: { frame, _ in log.changes.append(frame) },
+        onAnnotationHistoryChange: { log.history.append($0) }
+    )
+    #expect(presented)
+    let committed = controller.commit(displays: [
+        makeDisplay(id: try displayID(screen), screen: screen, pixelScale: pixelScale)
+    ])
+    #expect(committed)
+    controller.attachSnapRegions(twoWindowResolver())
+    return (controller, try primaryOverlay(), log)
+}
+
+// Test doubles for the capture flow's boundaries, shared by the flow tests.
+
+struct GrantedPermission: ScreenCapturePermissionChecking {
+    func hasScreenCaptureAccess() -> Bool { true }
+}
+
+struct FrozenDisplays: FrozenDisplayCapturing {
+    let display: FrozenCaptureDisplay
+
+    func captureFrozenDisplays() async throws(CaptureDiscoveryError) -> FrozenDisplayBatch {
+        FrozenDisplayBatch(displays: [display], failures: [])
+    }
+}
+
+struct NoWindows: CaptureWindowListing {
+    func captureWindowSnapshot() async -> CaptureWindowSnapshot? { nil }
+}
+
+/// A display whose frozen frame is white at the screen's real pixel size, so that a crop of it is a real image.
+func makeWhiteDisplay(id: UInt32, screen: NSScreen) -> FrozenCaptureDisplay {
+    let scale = screen.backingScaleFactor
+    let width = Int(screen.frame.width * scale)
+    let height = Int(screen.frame.height * scale)
+    let context = CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )!
+    context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    return FrozenCaptureDisplay(
+        geometry: CaptureDisplayGeometry(
+            displayID: id,
+            logicalX: screen.frame.minX, logicalY: screen.frame.minY,
+            logicalWidth: screen.frame.width, logicalHeight: screen.frame.height,
+            pixelWidth: width, pixelHeight: height, rotationDegrees: 0
+        ),
+        frame: FrozenDisplayFrame(image: context.makeImage()!)
+    )
 }
