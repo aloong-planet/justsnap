@@ -120,12 +120,12 @@ public struct CaptureAnnotationBackdrop {
 
 extension CaptureAnnotation {
     /// How wide a mosaic's blocks are, in points, for the chosen width (capture-annotation::REQ-002/AC-03).
-    public static func mosaicBlockPoints(width: Int) -> Double {
+    static func mosaicBlockPoints(width: Int) -> Double {
         Double(max(6, 3 * width))
     }
 
     /// The radius of a blur, in points, for the chosen width (capture-annotation::REQ-002/AC-03).
-    public static func blurRadiusPoints(width: Int) -> Double {
+    static func blurRadiusPoints(width: Int) -> Double {
         Double(max(2, 2 * width))
     }
 }

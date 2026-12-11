@@ -161,7 +161,7 @@ private final class HandlerLog {
 }
 
 /// A display whose frozen frame is white at the screen's real pixel size, so that a crop of it is a real image.
-/// With `stripes` it has black vertical stripes 4 pixels wide at every 8 pixels from the left.
+/// With `stripes` it carries `drawBlackStripes`.
 private func makeWhiteDisplay(id: UInt32, screen: NSScreen, stripes: Bool = false) -> FrozenCaptureDisplay {
     let scale = screen.backingScaleFactor
     let width = Int(screen.frame.width * scale)
@@ -173,12 +173,7 @@ private func makeWhiteDisplay(id: UInt32, screen: NSScreen, stripes: Bool = fals
     )!
     context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
     context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-    if stripes {
-        context.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
-        for x in stride(from: 0, to: width, by: 8) {
-            context.fill(CGRect(x: x, y: 0, width: 4, height: height))
-        }
-    }
+    if stripes { drawBlackStripes(in: context, pixelWidth: width, pixelHeight: height) }
     return FrozenCaptureDisplay(
         geometry: CaptureDisplayGeometry(
             displayID: id,

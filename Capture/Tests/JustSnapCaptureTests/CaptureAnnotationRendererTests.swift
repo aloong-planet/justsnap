@@ -246,7 +246,7 @@ struct CaptureAnnotationEffectTests {
         #expect(try fixture.render([bottomRightToTopLeft]) == output, "the same box, dragged from the other corner")
     }
 
-    // capture-annotation::REQ-002/AC-03: the block width is max(6, 3 × width) points, scaled by the display's scale.
+    // capture-annotation::REQ-002/AC-03: the blocks' width follows the stroke width, and the display's scale takes it to pixels.
     @Test(
         "a mosaic's blocks are as wide as the stroke width and the display's scale make them",
         arguments: [
@@ -272,7 +272,7 @@ struct CaptureAnnotationEffectTests {
         #expect(image.runLengths(ofRedAtRow: 10 * scale, in: scale..<(scale + total)) == expected)
     }
 
-    // capture-annotation::REQ-002/AC-03: the blur radius is max(2, 2 × width) points, scaled by the display's scale.
+    // capture-annotation::REQ-002/AC-03: the blur's radius follows the stroke width, and the display's scale takes it to pixels.
     @Test(
         "a blur spreads an edge by the radius the stroke width gives, in points scaled by the display's scale",
         arguments: [

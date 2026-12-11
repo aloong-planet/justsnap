@@ -9,6 +9,7 @@ import JustSnapCore
 import JustSnapUI
 @testable import JustSnapApp
 import JustSnapCapture
+import JustSnapCaptureTestSupport
 
 // Waits and native input the application tests share.
 
@@ -586,8 +587,7 @@ func overlayShowsFrozenFrame(_ window: NSWindow) throws -> Bool {
 
 /// The frozen display of the main screen: white, at the screen's pixel scale, or at `pixelScale` pixels per point
 /// when a test needs a scale the screen on this machine does not have (the CI display is 1x). With `stripes` it
-/// carries black vertical stripes, 4 pixels wide at every 8 pixels starting at the left edge, so that averaging or
-/// blurring a part of it changes its pixels.
+/// carries `drawBlackStripes`, so that averaging or blurring a part of it changes its pixels.
 func syntheticDisplay(pixelScale: CGFloat? = nil, stripes: Bool = false) throws -> FrozenCaptureDisplay {
     let screen = try #require(NSScreen.main)
     let number = try #require(screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)
@@ -608,10 +608,7 @@ func syntheticDisplay(pixelScale: CGFloat? = nil, stripes: Bool = false) throws 
     context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
     context.fill(CGRect(x: 0, y: 0, width: geometry.pixelWidth, height: geometry.pixelHeight))
     if stripes {
-        context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
-        for x in stride(from: 0, to: geometry.pixelWidth, by: 8) {
-            context.fill(CGRect(x: x, y: 0, width: 4, height: geometry.pixelHeight))
-        }
+        drawBlackStripes(in: context, pixelWidth: geometry.pixelWidth, pixelHeight: geometry.pixelHeight)
     }
     let image = try #require(context.makeImage())
     return FrozenCaptureDisplay(geometry: geometry, frame: FrozenDisplayFrame(image: image))
