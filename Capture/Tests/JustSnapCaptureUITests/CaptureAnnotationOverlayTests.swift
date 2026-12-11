@@ -75,6 +75,36 @@ struct CaptureAnnotationOverlayTests {
         }
     }
 
+    // capture-annotation::REQ-002/AC-02
+    @Test("with the pen selected each move of the pointer takes the stroke further, and it shows while the pointer moves")
+    func penFollowsEachMove() throws {
+        let height = try primaryScreen().frame.height
+        let (controller, panel, log) = try selectedWindow()
+        defer { controller.close() }
+        controller.annotationSettings = CaptureAnnotationSettings(tool: .pen, color: .red, width: 6)
+        // A zig-zag through (150, H − 150), (200, H − 250), (250, H − 150) and (300, H − 250): its three legs are
+        // 6 points wide and cross y = H − 200 at x = 175, 225 and 275. The straight line from the first point to the
+        // last would pass the point (190, H − 177), which no leg does.
+        let legs = [NSPoint(x: 175, y: height - 200), NSPoint(x: 225, y: height - 200), NSPoint(x: 275, y: height - 200)]
+        let chord = NSPoint(x: 190, y: height - 177)
+
+        try send(.leftMouseDown, at: NSPoint(x: 150, y: height - 150), to: panel)
+        try send(.leftMouseDragged, at: NSPoint(x: 200, y: height - 250), to: panel)
+        try send(.leftMouseDragged, at: NSPoint(x: 250, y: height - 150), to: panel)
+        #expect(try renderedRGBA(panel, at: legs[0]) == Self.red, "the first leg shows while the pointer moves")
+        #expect(try renderedRGBA(panel, at: legs[1]) == Self.red)
+        #expect(try renderedAlpha(panel, at: legs[2]) == 0, "the third leg has not been moved along yet")
+
+        try send(.leftMouseDragged, at: NSPoint(x: 300, y: height - 250), to: panel)
+        try send(.leftMouseUp, at: NSPoint(x: 300, y: height - 250), to: panel)
+
+        for leg in legs {
+            #expect(try renderedRGBA(panel, at: leg) == Self.red, "on the path at \(leg)")
+        }
+        #expect(try renderedAlpha(panel, at: chord) == 0)
+        #expect(log.history.last == CaptureAnnotationHistory(canUndo: true, canRedo: false))
+    }
+
     // capture-annotation::REQ-002/AC-01
     @Test("with a tool selected the selection shows no handles, and shows them again when it is deselected")
     func toolHidesHandles() throws {

@@ -1,12 +1,18 @@
 import CoreGraphics
+import Foundation
 
 // Annotations drawn over a confirmed selection (capture-annotation spec). They are kept in the overlay's
 // points, relative to the display, and are drawn into the PNG that Copy and Save produce; they never
 // reach the unannotated Capture.
 
-/// What a drag draws. Only the tools listed here exist; each new tool is one more case.
+/// What a drag draws, in the order the toolbar lists the tools. Only the tools listed here exist; each new tool
+/// is one more case.
 public enum CaptureAnnotationTool: CaseIterable, Equatable, Sendable {
     case rectangle
+    case ellipse
+    case arrow
+    case line
+    case pen
 }
 
 /// The colours the user can choose from, in the order the toolbar lists them.
@@ -87,10 +93,21 @@ public struct CaptureAnnotation: Equatable, Sendable {
     public enum Shape: Equatable, Sendable {
         /// The outline of the box spanned by two corner points.
         case rectangle(start: CGPoint, end: CGPoint)
+        /// The ellipse that fills the box spanned by two corner points.
+        case ellipse(start: CGPoint, end: CGPoint)
+        /// A straight stroke from the press point to the pointer.
+        case line(start: CGPoint, end: CGPoint)
+        /// A line whose pointer end carries a head of two strokes (`arrowHead`).
+        case arrow(start: CGPoint, end: CGPoint)
+        /// The pointer's path, one point for each place it was seen to be at.
+        case pen(points: [CGPoint])
     }
 
-    /// A shape under this many points on a side is dropped when the pointer is released.
+    /// A box under this many points on a side, or a line or arrow under this many points long, is dropped when the
+    /// pointer is released.
     public static let minimumExtent: CGFloat = 3
+    /// How far an arrow's head strokes open from its line.
+    public static let arrowHeadAngle = CGFloat.pi / 7
 
     public private(set) var shape: Shape
     public let style: CaptureAnnotationStyle
@@ -99,34 +116,89 @@ public struct CaptureAnnotation: Equatable, Sendable {
     public init(tool: CaptureAnnotationTool, at point: CGPoint, style: CaptureAnnotationStyle) {
         switch tool {
         case .rectangle: shape = .rectangle(start: point, end: point)
+        case .ellipse: shape = .ellipse(start: point, end: point)
+        case .arrow: shape = .arrow(start: point, end: point)
+        case .line: shape = .line(start: point, end: point)
+        case .pen: shape = .pen(points: [point])
         }
         self.style = style
     }
 
-    /// Moves the end of the shape that follows the pointer.
+    /// Moves the end of the shape that follows the pointer; a pen stroke takes the point on to its path unless
+    /// the pointer has not moved since the last one.
     public mutating func extend(to point: CGPoint) {
         switch shape {
         case let .rectangle(start, _): shape = .rectangle(start: start, end: point)
+        case let .ellipse(start, _): shape = .ellipse(start: start, end: point)
+        case let .arrow(start, _): shape = .arrow(start: start, end: point)
+        case let .line(start, _): shape = .line(start: start, end: point)
+        case var .pen(points):
+            guard points.last != point else { return }
+            points.append(point)
+            shape = .pen(points: points)
         }
     }
 
-    /// Whether the shape is big enough to keep once the pointer is released.
+    /// Whether the shape is big enough to keep once the pointer is released
+    /// (capture-annotation::REQ-002/AC-06): a box needs 3 points on each side, a line or arrow 3 points of
+    /// length, and a pen stroke some movement.
     public var hasUsableSize: Bool {
         switch shape {
-        case let .rectangle(start, end):
+        case let .rectangle(start, end), let .ellipse(start, end):
             abs(end.x - start.x) >= Self.minimumExtent && abs(end.y - start.y) >= Self.minimumExtent
+        case let .line(start, end), let .arrow(start, end):
+            hypot(end.x - start.x, end.y - start.y) >= Self.minimumExtent
+        case let .pen(points):
+            points.count >= 2
         }
     }
 
     /// The area the drawn annotation can touch, stroke included.
     public var bounds: CGRect {
         let reach = CGFloat(style.width) / 2
+        let covered: CGRect
         switch shape {
-        case let .rectangle(start, end):
-            return CGRect(
-                x: min(start.x, end.x), y: min(start.y, end.y),
-                width: abs(end.x - start.x), height: abs(end.y - start.y)
-            ).insetBy(dx: -reach, dy: -reach)
+        case let .rectangle(start, end), let .ellipse(start, end), let .line(start, end):
+            covered = CGRect.spanned(by: [start, end])
+        case let .arrow(start, end):
+            // The head's strokes reach back past the start of a short line.
+            let (first, second) = Self.arrowHead(from: start, to: end, width: style.width)
+            covered = CGRect.spanned(by: [start, end, first, second])
+        case let .pen(points):
+            covered = CGRect.spanned(by: points)
         }
+        return covered.insetBy(dx: -reach, dy: -reach)
+    }
+
+    /// How long each of an arrow's two head strokes is, in points, for the chosen width.
+    public static func arrowHeadLength(width: Int) -> CGFloat {
+        8 + 2 * CGFloat(width)
+    }
+
+    /// The far ends of an arrow's two head strokes, which both start at the pointer end `tip` of the line from
+    /// `start`: each runs back along the line, turned away from it by `arrowHeadAngle`, and is
+    /// `arrowHeadLength(width:)` long (capture-annotation::REQ-002/AC-02).
+    public static func arrowHead(from start: CGPoint, to tip: CGPoint, width: Int) -> (CGPoint, CGPoint) {
+        let direction = atan2(tip.y - start.y, tip.x - start.x)
+        let length = arrowHeadLength(width: width)
+        func stroke(turnedBy angle: CGFloat) -> CGPoint {
+            CGPoint(x: tip.x - length * cos(direction + angle), y: tip.y - length * sin(direction + angle))
+        }
+        return (stroke(turnedBy: -arrowHeadAngle), stroke(turnedBy: arrowHeadAngle))
+    }
+}
+
+extension CGRect {
+    /// The smallest box that holds every point; an empty list gives the empty box at the origin.
+    static func spanned(by points: [CGPoint]) -> CGRect {
+        guard let first = points.first else { return .zero }
+        var minX = first.x, maxX = first.x, minY = first.y, maxY = first.y
+        for point in points.dropFirst() {
+            minX = min(minX, point.x)
+            maxX = max(maxX, point.x)
+            minY = min(minY, point.y)
+            maxY = max(maxY, point.y)
+        }
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 }

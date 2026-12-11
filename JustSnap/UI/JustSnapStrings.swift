@@ -28,6 +28,10 @@ enum JustSnapStrings {
     static var copyImage: String { localized("capture.copyImage") }
     static var saveImage: String { localized("capture.saveImage") }
     static var annotationRectangle: String { localized("capture.annotation.rectangle") }
+    static var annotationEllipse: String { localized("capture.annotation.ellipse") }
+    static var annotationArrow: String { localized("capture.annotation.arrow") }
+    static var annotationLine: String { localized("capture.annotation.line") }
+    static var annotationPen: String { localized("capture.annotation.pen") }
     static var annotationStrokeWidth: String { localized("capture.annotation.strokeWidth") }
     static var annotationUndo: String { localized("capture.annotation.undo") }
     static var annotationRedo: String { localized("capture.annotation.redo") }

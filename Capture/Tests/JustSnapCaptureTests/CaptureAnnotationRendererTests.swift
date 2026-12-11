@@ -10,7 +10,9 @@ import Testing
 //
 // The fixture display is 100 × 80 points at 2 pixels per point. The selection spans x 10...60 and y 20...60
 // in the overlay's points (origin at the display's bottom-left), so its PNG is 100 × 80 pixels and its top-left
-// pixel is the display pixel (20, 40). Every stroke below lies on whole pixels, so its pixels are exact.
+// pixel is the display pixel (20, 40). A point (x, y) of the overlay is the pixel ((x - 10) × 2, (60 - y) × 2) of
+// the PNG. The rectangles' strokes lie on whole pixels, so their pixels are exact; the other shapes are read at pixels
+// that lie wholly inside a stroke (the pixel is the stroke's colour) or well outside it (the pixel is the capture's).
 @Suite("Capture annotation renderer")
 struct CaptureAnnotationRendererTests {
     private static let red = [226, 59, 59, 255]
@@ -77,6 +79,110 @@ struct CaptureAnnotationRendererTests {
         #expect(image.pixel(x: 99, y: 40) == Self.white, "the part beyond the selection's right edge is not drawn")
     }
 
+    // capture-annotation::REQ-002/AC-02, capture-annotation::REQ-004/AC-01
+    @Test("an ellipse fills the box between the press point and the pointer, whichever way it was dragged")
+    func ellipseFillsItsBox() throws {
+        // Dragged from the upper right to the lower left: the box is x 20...50 and y 30...50, which is the pixels
+        // 20...80 across and 20...60 down. Its ring is 4 pixels wide around the ellipse of radii 30 and 20.
+        let ellipse = drawn(.ellipse, through: [(50, 50), (20, 30)], color: .red, width: 2)
+
+        let image = try PNGPixels(png: try render([ellipse]))
+
+        // The ring at the top, left, right and bottom of the box, and at about one o'clock.
+        for (x, y) in [(50, 19), (50, 20), (19, 40), (20, 40), (79, 40), (80, 40), (50, 59), (50, 60), (71, 26)] {
+            #expect(image.pixel(x: x, y: y) == Self.red, "on the ring at \(x), \(y)")
+        }
+        // Inside and outside the ring, and at the corners of the box, which a rectangle would reach.
+        for (x, y) in [(50, 14), (50, 25), (14, 40), (26, 40), (50, 40), (20, 20), (22, 22), (80, 60), (78, 58), (50, 65)] {
+            #expect(image.pixel(x: x, y: y) == Self.white, "off the ring at \(x), \(y)")
+        }
+    }
+
+    // capture-annotation::REQ-002/AC-02, capture-annotation::REQ-004/AC-01
+    @Test("a line runs from the press point to the pointer in the chosen colour and width")
+    func lineRunsFromPressToPointer() throws {
+        // Up and to the right from the pixel (20, 60) to (60, 20), and a flat one 3 points wide, 6 pixels, at row 70.
+        let diagonal = drawn(.line, through: [(20, 30), (40, 50)], color: .red, width: 2)
+        let flat = drawn(.line, through: [(20, 25), (55, 25)], color: .blue, width: 3)
+
+        let image = try PNGPixels(png: try render([diagonal, flat]))
+
+        for (x, y) in [(20, 60), (30, 50), (40, 40), (50, 30), (60, 20)] {
+            #expect(image.pixel(x: x, y: y) == Self.red, "on the diagonal at \(x), \(y)")
+        }
+        // The other diagonal of the same box is not drawn, and nothing lies past either end.
+        for (x, y) in [(30, 30), (50, 50), (40, 30), (12, 68), (68, 12)] {
+            #expect(image.pixel(x: x, y: y) == Self.white, "off the diagonal at \(x), \(y)")
+        }
+        #expect(image.rows(at: 60, matching: Self.blue, in: 50..<80) == [67, 68, 69, 70, 71, 72])
+        #expect(image.pixel(x: 30, y: 70) == Self.blue)
+        #expect(image.pixel(x: 5, y: 70) == Self.white, "the flat line starts at the pixel 20")
+        #expect(image.pixel(x: 97, y: 70) == Self.white, "and ends at 90")
+    }
+
+    // capture-annotation::REQ-002/AC-02, capture-annotation::REQ-004/AC-01
+    @Test("an arrow has its line and two head strokes of 8 + 2 × width points at its pointer end")
+    func arrowHasItsHeadAtThePointer() throws {
+        // Width 3: strokes 14 points, 28 pixels, long and 6 wide. The line runs from the pixel (10, 40) to the tip at
+        // (90, 40); the strokes end at (64.8, 27.9) and (64.8, 52.1), as cos and sin of π/7 give.
+        let arrow = drawn(.arrow, through: [(15, 40), (55, 40)], color: .red, width: 3)
+
+        let image = try PNGPixels(png: try render([arrow]))
+
+        for (x, y) in [(10, 40), (40, 40), (85, 40)] {
+            #expect(image.pixel(x: x, y: y) == Self.red, "on the line at \(x), \(y)")
+        }
+        // Each stroke halfway to its far end, and at 95 per cent of its length, which a stroke shorter than
+        // 8 + 2 × width points would not reach.
+        for (x, y) in [(77, 33), (66, 28), (77, 46), (66, 51)] {
+            #expect(image.pixel(x: x, y: y) == Self.red, "on a head stroke at \(x), \(y)")
+        }
+        // Past the strokes' far ends, and behind the line's start.
+        for (x, y) in [(58, 24), (58, 55), (3, 40)] {
+            #expect(image.pixel(x: x, y: y) == Self.white, "off the arrow at \(x), \(y)")
+        }
+    }
+
+    // capture-annotation::REQ-002/AC-02, capture-annotation::REQ-004/AC-01
+    @Test("a pen stroke follows the path of the pointer, not the line from its first point to its last")
+    func penFollowsThePath() throws {
+        // Four points that zig-zag: the pixels (10, 20), (40, 60), (70, 20) and (90, 60).
+        let pen = drawn(.pen, through: [(15, 50), (30, 30), (45, 50), (55, 30)], color: .red, width: 2)
+
+        let image = try PNGPixels(png: try render([pen]))
+
+        for (x, y) in [(10, 20), (25, 40), (40, 59), (55, 40), (70, 20), (80, 40), (90, 59)] {
+            #expect(image.pixel(x: x, y: y) == Self.red, "on the path at \(x), \(y)")
+        }
+        #expect(image.pixel(x: 50, y: 40) == Self.white, "the line from the first point to the last would pass here")
+        #expect(image.pixel(x: 25, y: 20) == Self.white)
+        #expect(image.pixel(x: 80, y: 20) == Self.white)
+    }
+
+    // capture-annotation::REQ-002/AC-07, capture-annotation::REQ-003/AC-01: what is output is decided by where the
+    // stroke is, head and path included, not by where its end points are.
+    @Test("an arrow whose head reaches into the selection is output, though its line is outside it")
+    func arrowHeadReachesIntoTheSelection() throws {
+        // The line runs from x 62 to 66, right of the selection, which ends at x 60. Its strokes run back from
+        // x 66 to 55.2 and so cross into the selection.
+        let arrow = drawn(.arrow, through: [(62, 40), (66, 40)], color: .red, width: 2)
+
+        let image = try PNGPixels(png: try render([arrow]))
+
+        #expect(image.pixel(x: 94, y: 31) == Self.red, "the upper stroke, inside the selection")
+        #expect(image.pixel(x: 94, y: 48) == Self.red, "the lower stroke")
+        #expect(image.pixel(x: 94, y: 40) == Self.white, "between them there is no line")
+    }
+
+    @Test("a pen stroke that starts and ends outside the selection but passes through it is output")
+    func penPassingThroughTheSelection() throws {
+        let pen = drawn(.pen, through: [(70, 30), (30, 40), (70, 50)], color: .red, width: 2)
+
+        let image = try PNGPixels(png: try render([pen]))
+
+        #expect(image.pixel(x: 40, y: 40) == Self.red, "the point of the path inside the selection")
+    }
+
     // The geometry and selection described above, and a capture of the selection's size filled white.
     private func render(
         _ annotations: [CaptureAnnotation],
@@ -101,12 +207,22 @@ private func rectangle(
     color: CaptureAnnotationColor,
     width: Int
 ) -> CaptureAnnotation {
+    drawn(.rectangle, through: [start, end], color: color, width: width)
+}
+
+/// An annotation drawn by pressing at the first point and moving the pointer through the others.
+private func drawn(
+    _ tool: CaptureAnnotationTool,
+    through points: [(Double, Double)],
+    color: CaptureAnnotationColor,
+    width: Int
+) -> CaptureAnnotation {
     var annotation = CaptureAnnotation(
-        tool: .rectangle,
-        at: CGPoint(x: start.0, y: start.1),
+        tool: tool,
+        at: CGPoint(x: points[0].0, y: points[0].1),
         style: CaptureAnnotationStyle(color: color, width: width)
     )
-    annotation.extend(to: CGPoint(x: end.0, y: end.1))
+    for point in points.dropFirst() { annotation.extend(to: CGPoint(x: point.0, y: point.1)) }
     return annotation
 }
 

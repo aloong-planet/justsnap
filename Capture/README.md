@@ -10,7 +10,7 @@ What it does:
 - Hovering highlights the window under the pointer (the Dock strip as one region, the desktop as the whole display); a click takes it, a drag draws a rectangle.
 - A confirmed selection has handles: it can be moved and resized until the host locks it, except while an annotation tool is selected.
 - The selection is cropped from the frozen frame at its physical pixel size and encoded as an 8-bit sRGB PNG.
-- With a tool selected, a drag inside the confirmed selection draws an annotation (a rectangle so far) on the overlay; Undo and Redo walk the annotations, with ⌘Z, ⇧⌘Z and ⌘Y while the overlay has the keyboard. The annotations belong to the selection: a new selection starts them over, and they end with the capture. The crop itself never carries them; `currentAnnotatedSelectionPNG()` draws them into a copy at physical pixel size.
+- With a tool selected, a drag inside the confirmed selection draws an annotation of that tool (`CaptureAnnotationTool`) on the overlay; Undo and Redo walk the annotations, with ⌘Z, ⇧⌘Z and ⌘Y while the overlay has the keyboard. The annotations belong to the selection: a new selection starts them over, and they end with the capture. The crop itself never carries them; `currentAnnotatedSelectionPNG()` draws them into a copy at physical pixel size.
 - Displays that disconnect, sleep or change resolution during a capture are dropped one by one; the flow calls `onDisplaysLost` when none is left, or when the confirmed selection's display goes, and the host then ends the capture.
 - Starting a capture while one is on screen replaces it only once the new one is frozen and shown; any failure shows the old one again.
 

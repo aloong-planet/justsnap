@@ -10,7 +10,7 @@ A user who captures part of the screen to show someone else often needs to point
 
 After a selection is confirmed, the capture toolbar offers annotation tools: rectangle, ellipse, arrow, line, pen, mosaic, blur, text and number, with a colour, a stroke width, undo and redo. Annotations are drawn over the selection on the frozen frame and go into the image that Copy and Save produce. They never reach Text Extraction, Screenshot Translation or history, which keep using the unannotated Capture (ADR-0022).
 
-> Pending: the toolbar's annotation group has the Rectangle tool only. Ellipse, Arrow, Line, Pen, Mosaic, Blur, Text and Number are not in the toolbar, so capture-annotation::REQ-002/AC-03 to capture-annotation::REQ-002/AC-05 and the Text row of the boundaries table do not hold yet, and the other requirements hold for Rectangle.
+> Pending: the toolbar's annotation group has the tools Rectangle, Ellipse, Arrow, Line and Pen only. Mosaic, Blur, Text and Number are not in the toolbar, so capture-annotation::REQ-002/AC-03 to capture-annotation::REQ-002/AC-05 and the Text row of the boundaries table do not hold yet, and the other requirements hold for the tools that are.
 
 ## Functional Requirements
 

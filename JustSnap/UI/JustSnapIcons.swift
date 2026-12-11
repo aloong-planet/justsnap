@@ -149,11 +149,17 @@ struct FloppyDiskIcon: View {
 /// `LibraryIconShape` keeps at any size.
 enum LibraryIcon {
     case rectangleHorizontal
+    case circle
+    case arrowUpRight
+    case slash
+    case pencil
     case undo2
     case redo2
 
     enum Element {
         case path(String)
+        /// SVG `<circle>`.
+        case circle(cx: Double, cy: Double, r: Double)
         /// SVG `<rect>`: its corner radius applies to both axes.
         case rect(x: Double, y: Double, width: Double, height: Double, cornerRadius: Double)
     }
@@ -164,6 +170,21 @@ enum LibraryIcon {
         case .rectangleHorizontal:
             // Lucide rectangle-horizontal
             [.rect(x: 2, y: 6, width: 20, height: 12, cornerRadius: 2)]
+        case .circle:
+            // Lucide circle
+            [.circle(cx: 12, cy: 12, r: 10)]
+        case .arrowUpRight:
+            // Lucide arrow-up-right
+            [.path("M7 7h10v10"), .path("M7 17 17 7")]
+        case .slash:
+            // Lucide slash
+            [.path("M22 2 2 22")]
+        case .pencil:
+            // Lucide pencil
+            [
+                .path("M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"),
+                .path("m15 5 4 4"),
+            ]
         case .undo2:
             // Lucide undo-2
             [.path("M9 14 4 9l5-5"), .path("M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11")]
@@ -180,6 +201,8 @@ enum LibraryIcon {
             switch element {
             case let .path(data):
                 if let shape = SVGPathData.path(from: data) { path.addPath(shape) }
+            case let .circle(cx, cy, r):
+                path.addEllipse(in: CGRect(x: cx - r, y: cy - r, width: 2 * r, height: 2 * r))
             case let .rect(x, y, width, height, cornerRadius):
                 path.addPath(CGPath(
                     roundedRect: CGRect(x: x, y: y, width: width, height: height),

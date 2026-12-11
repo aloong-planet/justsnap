@@ -25,6 +25,10 @@
 "capture.copyImage" = "Copy Image";
 "capture.saveImage" = "Save Image";
 "capture.annotation.rectangle" = "Rectangle";
+"capture.annotation.ellipse" = "Ellipse";
+"capture.annotation.arrow" = "Arrow";
+"capture.annotation.line" = "Line";
+"capture.annotation.pen" = "Pen";
 "capture.annotation.strokeWidth" = "Stroke Width";
 "capture.annotation.undo" = "Undo";
 "capture.annotation.redo" = "Redo";
