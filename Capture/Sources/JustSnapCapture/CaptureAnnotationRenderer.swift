@@ -5,6 +5,8 @@ import ImageIO
 public enum CaptureAnnotationRenderError: Error, Equatable {
     case unreadableCapture
     case renderFailed
+    /// A mosaic or blur is to be drawn and the frozen frame it takes its pixels from was not given.
+    case missingFrozenFrame
 }
 
 /// Draws annotations: onto the overlay while they are drawn, and into the PNG that Copy and Save produce
@@ -12,7 +14,37 @@ public enum CaptureAnnotationRenderError: Error, Equatable {
 public enum CaptureAnnotationRenderer {
     /// Draws one annotation into a context whose units are the overlay's points. The caller sets the
     /// transform, so the same drawing serves the overlay and the physical pixels of the output.
-    public static func draw(_ annotation: CaptureAnnotation, in context: CGContext) {
+    ///
+    /// A mosaic or blur takes its pixels from `backdrop`, the frozen frame; without it, or where the box lies
+    /// off the frame, it shows nothing, and the frame beneath shows as it is.
+    public static func draw(
+        _ annotation: CaptureAnnotation,
+        in context: CGContext,
+        backdrop: CaptureAnnotationBackdrop? = nil
+    ) {
+        switch annotation.shape {
+        case .mosaic, .blur:
+            if let backdrop { try? drawEffect(annotation, in: context, backdrop: backdrop) }
+        default:
+            drawStroke(annotation, in: context)
+        }
+    }
+
+    /// Draws a mosaic or blur: the frame's pixels in its box, which replace what is under them.
+    private static func drawEffect(
+        _ annotation: CaptureAnnotation,
+        in context: CGContext,
+        backdrop: CaptureAnnotationBackdrop
+    ) throws {
+        guard let effect = try backdrop.effect(for: annotation) else { return }
+        context.saveGState()
+        // The picture is made at the grid of the frame's pixels, which the context's pixels follow; no resampling.
+        context.interpolationQuality = .none
+        context.draw(effect.image, in: effect.rect)
+        context.restoreGState()
+    }
+
+    private static func drawStroke(_ annotation: CaptureAnnotation, in context: CGContext) {
         context.saveGState()
         context.setStrokeColor(annotation.style.color.cgColor)
         context.setLineWidth(CGFloat(annotation.style.width))
@@ -41,6 +73,8 @@ public enum CaptureAnnotationRenderer {
             guard points.count >= 2 else { break }
             context.addLines(between: points)
             context.strokePath()
+        case .mosaic, .blur:
+            break
         }
         context.restoreGState()
     }
@@ -50,16 +84,23 @@ public enum CaptureAnnotationRenderer {
     /// `capture` is the selection's crop of the display; `pixelRect` is where that crop lies in the display's
     /// pixels, and `selection` is the selection in the overlay's points. Annotation sizes in points are
     /// multiplied by the display's scale, and the picture's edge cuts off what lies beyond the selection. When
-    /// nothing of any annotation lies inside the selection the capture is returned untouched.
+    /// nothing of any annotation lies inside the selection the capture is returned untouched. `frame` is the
+    /// display's frozen frame, which a mosaic or blur takes its pixels from, also those outside the selection:
+    /// it is needed once one of them lies inside it.
     public static func annotatedPNG(
         capture: Data,
         annotations: [CaptureAnnotation],
+        frame: CGImage? = nil,
         geometry: CaptureDisplayGeometry,
         pixelRect: PixelRect,
         selection: CGRect
     ) throws -> Data {
         let visible = annotations.filter { $0.bounds.intersects(selection) }
         guard !visible.isEmpty else { return capture }
+        let backdrop = frame.map { CaptureAnnotationBackdrop(frame: $0, geometry: geometry) }
+        guard backdrop != nil || !visible.contains(where: \.isPixelEffect) else {
+            throw CaptureAnnotationRenderError.missingFrozenFrame
+        }
         guard geometry.logicalWidth > 0, geometry.logicalHeight > 0,
               let source = CGImageSourceCreateWithData(capture as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
@@ -87,7 +128,14 @@ public enum CaptureAnnotationRenderer {
             tx: -Double(pixelRect.x),
             ty: Double(pixelRect.y + image.height - geometry.pixelHeight)
         ))
-        for annotation in visible { draw(annotation, in: context) }
+        // In the order they were drawn, so each covers the ones before it.
+        for annotation in visible {
+            if annotation.isPixelEffect, let backdrop {
+                try drawEffect(annotation, in: context, backdrop: backdrop)
+            } else {
+                draw(annotation, in: context)
+            }
+        }
         guard let annotated = context.makeImage() else { throw CaptureAnnotationRenderError.renderFailed }
         return try encodeSRGBPNG(annotated)
     }

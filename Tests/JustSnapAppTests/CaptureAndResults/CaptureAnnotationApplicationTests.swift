@@ -96,12 +96,22 @@ extension ProviderApplicationTests {
     }
 
     // capture-annotation::REQ-004/AC-02, capture-annotation::REQ-004/AC-03
-    @Test("the model, the managed capture file and both reruns get the Capture without the rectangle")
+    @Test("the model, the managed capture file and both reruns get the Capture without a rectangle, a mosaic and a blur")
     func annotationsNeverReachTheModelOrHistory() async throws {
-        try await withAnnotationFixture { fixture, model, display in
+        try await withAnnotationFixture(stripes: true) { fixture, model, display in
             let capture = try await expectedCapture(of: Self.selection, on: display)
             let (overlay, toolbar) = try await completeSelection(fixture)
             try await Self.drawBlueRectangle(overlay: overlay, toolbar: toolbar)
+            // The frame is striped, so a mosaic and a blur change its pixels: a Capture that carried them would not be
+            // the plain one. The overlay shows they are on screen: the mosaic's block is the average of its stripes, the
+            // blur the middle of them, where the frame itself is black at the mosaic's point and white at the blur's.
+            try await pressAnnotationControl(.tool(.mosaic), in: toolbar)
+            try drag(overlay, from: NSPoint(x: 110, y: 210), to: NSPoint(x: 190, y: 270))
+            try await pressAnnotationControl(.tool(.blur), in: toolbar)
+            try drag(overlay, from: NSPoint(x: 200, y: 255), to: NSPoint(x: 290, y: 290))
+            pumpNativeEvents(overlay)
+            #expect((150...190).contains(try overlayPixel(overlay, at: NSPoint(x: 113, y: 215))[0]), "the mosaic shows")
+            #expect((100...160).contains(try overlayPixel(overlay, at: NSPoint(x: 215, y: 275))[0]), "the blur shows")
 
             // Extract: the request carries the Capture, and the managed capture file is the Capture.
             try await clickExtract(toolbar)
@@ -254,11 +264,12 @@ extension ProviderApplicationTests {
 @MainActor
 private func withAnnotationFixture(
     pixelScale: CGFloat = 2,
+    stripes: Bool = false,
     _ body: @MainActor (ApplicationFixture, JustSnapApplicationModel, FrozenCaptureDisplay) async throws -> Void
 ) async throws {
     try await withFixture { fixture in
         fixture.permissionGranted = true
-        let display = try syntheticDisplay(pixelScale: pixelScale)
+        let display = try syntheticDisplay(pixelScale: pixelScale, stripes: stripes)
         await fixture.capture.provide(display)
         fixture.displayGeometries = [display.geometry]
         await fixture.http.allowImageRequests()

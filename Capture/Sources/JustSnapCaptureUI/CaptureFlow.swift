@@ -217,6 +217,7 @@ public final class CaptureFlow {
         return try? CaptureAnnotationRenderer.annotatedPNG(
             capture: png,
             annotations: overlay.currentAnnotations,
+            frame: overlay.frozenFrame(ofDisplay: selection.displayID),
             geometry: geometry,
             pixelRect: selection.pixelRect,
             selection: local

@@ -14,10 +14,10 @@ import JustSnapCore
 // SwiftUI accessibility tree is not built in a test process, so the labels are read from the list the view
 // is drawn from, and the order of the controls on screen is proven by pressing at each one's position.
 private let englishLabels: [String?] = [
-    "Rectangle", "Ellipse", "Arrow", "Line", "Pen", nil, "Red", "Orange", "Green", "Blue", "Purple", "Black", "White", "Stroke Width", nil, "Undo", "Redo",
+    "Rectangle", "Ellipse", "Arrow", "Line", "Pen", "Mosaic", "Blur", nil, "Red", "Orange", "Green", "Blue", "Purple", "Black", "White", "Stroke Width", nil, "Undo", "Redo",
 ]
 private let chineseLabels: [String?] = [
-    "矩形", "椭圆", "箭头", "直线", "画笔", nil, "红色", "橙色", "绿色", "蓝色", "紫色", "黑色", "白色", "粗细", nil, "撤销", "重做",
+    "矩形", "椭圆", "箭头", "直线", "画笔", "马赛克", "模糊", nil, "红色", "橙色", "绿色", "蓝色", "紫色", "黑色", "白色", "粗细", nil, "撤销", "重做",
 ]
 
 @Suite("Capture annotation toolbar", .serialized)
@@ -25,7 +25,7 @@ private let chineseLabels: [String?] = [
 struct CaptureAnnotationToolbarTests {
     // capture-annotation::REQ-001/AC-01
     @Test(
-        "the group lists the five tools, a divider, the seven colours, the stroke width, a divider, Undo and Redo, each named in the UI language",
+        "the group lists the seven tools, a divider, the seven colours, the stroke width, a divider, Undo and Redo, each named in the UI language",
         arguments: [
             (language: EffectiveApplicationLanguage.english, labels: englishLabels),
             (language: EffectiveApplicationLanguage.simplifiedChinese, labels: chineseLabels),
@@ -76,12 +76,14 @@ struct CaptureAnnotationToolbarTests {
             CaptureAnnotationSettings(tool: .arrow, color: .red),
             CaptureAnnotationSettings(tool: .line, color: .red),
             CaptureAnnotationSettings(tool: .pen, color: .red),
-            CaptureAnnotationSettings(tool: .pen, color: .orange),
-            CaptureAnnotationSettings(tool: .pen, color: .green),
-            CaptureAnnotationSettings(tool: .pen, color: .blue),
-            CaptureAnnotationSettings(tool: .pen, color: .purple),
-            CaptureAnnotationSettings(tool: .pen, color: .black),
-            CaptureAnnotationSettings(tool: .pen, color: .white),
+            CaptureAnnotationSettings(tool: .mosaic, color: .red),
+            CaptureAnnotationSettings(tool: .blur, color: .red),
+            CaptureAnnotationSettings(tool: .blur, color: .orange),
+            CaptureAnnotationSettings(tool: .blur, color: .green),
+            CaptureAnnotationSettings(tool: .blur, color: .blue),
+            CaptureAnnotationSettings(tool: .blur, color: .purple),
+            CaptureAnnotationSettings(tool: .blur, color: .black),
+            CaptureAnnotationSettings(tool: .blur, color: .white),
         ])
     }
 
@@ -236,10 +238,10 @@ struct CaptureAnnotationToolbarTests {
         #expect(redo.isClose(to: CGRect(x: 3, y: 3, width: 18, height: 18)), "\(redo)")
     }
 
-    // capture-annotation::REQ-001/AC-02: the shape tools' icons are drawn from their Lucide data. The expected boxes
-    // come from that data on the 24 grid with the 2 unit round stroke around it, not from the shape code.
+    // capture-annotation::REQ-001/AC-02: the tools' icons are drawn from their libraries' data. The expected boxes come
+    // from that data, with the 2 unit round stroke around an outline's lines, not from the shape code.
     @Test(
-        "the shape tools' icons span the cells of their Lucide drawings",
+        "the tools' icons span the cells of their library drawings, an outline with its stroke and a filled icon without",
         arguments: [
             // circle: centre (12, 12), radius 10.
             (icon: LibraryIcon.circle, box: CGRect(x: 1, y: 1, width: 22, height: 22)),
@@ -250,6 +252,11 @@ struct CaptureAnnotationToolbarTests {
             // pencil: its tip at the bottom left reaches 2 and its eraser end at the top right reaches 22 each way, the
             // end of the body a half circle whose radius the reader must scale up to reach its end point.
             (icon: LibraryIcon.pencil, box: CGRect(x: 1, y: 1, width: 22, height: 22)),
+            // texture (Tabler): the seven slashes' ends lie on 3 and 21 both ways, and the stroke adds 1 around them.
+            (icon: LibraryIcon.texture, box: CGRect(x: 2, y: 2, width: 20, height: 20)),
+            // blur_on (Material Symbols, filled, on a 960 unit grid whose top is -960): its dots reach 100 and 860 unit
+            // across and 100 and 860 down, which are 2.5 and 21.5 of 24, and there is no stroke to add.
+            (icon: LibraryIcon.blurOn, box: CGRect(x: 2.5, y: 2.5, width: 19, height: 19)),
         ]
     )
     func shapeIconsSpanTheirDrawing(icon: LibraryIcon, box: CGRect) {
@@ -261,7 +268,10 @@ struct CaptureAnnotationToolbarTests {
     // capture-annotation::REQ-001/AC-01, capture-annotation::REQ-001/AC-02
     @Test("each tool shows the icon the spec names for it, in the order of the toolbar")
     func toolsShowTheirIcons() {
-        #expect(CaptureAnnotationTool.allCases.map(\.icon) == [.rectangleHorizontal, .circle, .arrowUpRight, .slash, .pencil])
+        #expect(
+            CaptureAnnotationTool.allCases.map(\.icon)
+                == [.rectangleHorizontal, .circle, .arrowUpRight, .slash, .pencil, .texture, .blurOn]
+        )
     }
 }
 
