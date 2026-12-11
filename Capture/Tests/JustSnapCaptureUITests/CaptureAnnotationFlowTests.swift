@@ -75,9 +75,46 @@ struct CaptureAnnotationFlowTests {
         }
     }
 
+    // capture-annotation::REQ-002/AC-03, capture-annotation::REQ-004/AC-01
+    @Test(
+        "a mosaic or blur shows on the overlay as the produced PNG has it, and the capture stays the frame's own pixels",
+        arguments: [CaptureAnnotationTool.mosaic, .blur]
+    )
+    func effectsShowAsTheyAreOutput(tool: CaptureAnnotationTool) async throws {
+        let scale = try primaryScreen().backingScaleFactor
+        try await withFlow(stripes: true) { flow, handlers in
+            #expect(await flow.start(handlers: handlers.value) == .committed)
+            let overlay = try primaryOverlay()
+            try drag(overlay, from: NSPoint(x: 100, y: 200), to: NSPoint(x: 300, y: 300))
+            flow.annotationSettings = CaptureAnnotationSettings(tool: tool, color: .red, width: 2)
+            // The box x 130...250 and y 220...280 in the window's points: a mosaic's blocks are 6 points, from its
+            // top left, so their centres lie at x = 133 + 6 i and y = 277 - 6 j.
+            try drag(overlay, from: NSPoint(x: 130, y: 280), to: NSPoint(x: 250, y: 220))
+
+            let plain = try PNGPixels(png: try #require(await flow.currentSelectionPNG()))
+            let annotated = try PNGPixels(png: try #require(await flow.currentAnnotatedSelectionPNG()))
+
+            var changed = 0
+            for column in 0..<19 {
+                for row in 0..<9 {
+                    let point = NSPoint(x: 133 + 6 * column, y: 277 - 6 * row)
+                    let x = Int((point.x - 100 + 0.5) * scale), y = Int((300 - point.y - 0.5) * scale)
+                    let shown = try renderedRGBA(overlay, at: point)
+                    let output = annotated.pixel(x: x, y: y)
+                    for channel in 0..<3 {
+                        #expect(abs(Int(shown[channel]) - output[channel]) <= 4, "at \(point): shown \(shown), output \(output)")
+                    }
+                    #expect([0, 255].contains(plain.pixel(x: x, y: y)[0]), "the capture is the frame's own black and white")
+                    if abs(plain.pixel(x: x, y: y)[0] - output[0]) > 40 { changed += 1 }
+                }
+            }
+            #expect(changed > 19 * 9 / 2, "most of the box is not what the frame has")
+        }
+    }
+
     /// Runs a flow and ends it afterwards, so no overlay outlives the test.
-    private func withFlow(_ body: (CaptureFlow, HandlerLog) async throws -> Void) async throws {
-        let (flow, _, handlers) = try makeFlow()
+    private func withFlow(stripes: Bool = false, _ body: (CaptureFlow, HandlerLog) async throws -> Void) async throws {
+        let (flow, _, handlers) = try makeFlow(stripes: stripes)
         do {
             try await body(flow, handlers)
         } catch {
@@ -87,9 +124,9 @@ struct CaptureAnnotationFlowTests {
         await flow.end()
     }
 
-    private func makeFlow() throws -> (CaptureFlow, FrozenCaptureDisplay, HandlerLog) {
+    private func makeFlow(stripes: Bool = false) throws -> (CaptureFlow, FrozenCaptureDisplay, HandlerLog) {
         let screen = try primaryScreen()
-        let display = makeWhiteDisplay(id: try displayID(screen), screen: screen)
+        let display = makeWhiteDisplay(id: try displayID(screen), screen: screen, stripes: stripes)
         let flow = CaptureFlow(
             freezer: CaptureFreezeCoordinator(
                 permissionChecker: GrantedPermission(),
@@ -124,7 +161,8 @@ private final class HandlerLog {
 }
 
 /// A display whose frozen frame is white at the screen's real pixel size, so that a crop of it is a real image.
-private func makeWhiteDisplay(id: UInt32, screen: NSScreen) -> FrozenCaptureDisplay {
+/// With `stripes` it carries `drawBlackStripes`.
+private func makeWhiteDisplay(id: UInt32, screen: NSScreen, stripes: Bool = false) -> FrozenCaptureDisplay {
     let scale = screen.backingScaleFactor
     let width = Int(screen.frame.width * scale)
     let height = Int(screen.frame.height * scale)
@@ -135,6 +173,7 @@ private func makeWhiteDisplay(id: UInt32, screen: NSScreen) -> FrozenCaptureDisp
     )!
     context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
     context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    if stripes { drawBlackStripes(in: context, pixelWidth: width, pixelHeight: height) }
     return FrozenCaptureDisplay(
         geometry: CaptureDisplayGeometry(
             displayID: id,

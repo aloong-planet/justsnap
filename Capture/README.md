@@ -18,7 +18,7 @@ What it does:
 
 | Folder | Target | Contents |
 |---|---|---|
-| `Sources/JustSnapCapture` | engine, no AppKit | freeze (`CaptureFreezeCoordinator`, `ScreenCaptureKitFrozenDisplayCapturer`), selection and crop (`CaptureSelectionSession`, `SRGBPNGCropper`, `encodeSRGBPNG`), annotations (`CaptureAnnotation`, `CaptureAnnotationScene`, `CaptureAnnotationRenderer`), snap regions (`CaptureSnapRegionResolver`), coordinates (`CaptureCoordinateMapper`), screen recording permission (`CoreGraphicsScreenCapturePermissionChecker`, `ScreenCapturePermissionCoordinator`, `UserDefaultsPermissionRequestHistoryStore`) |
+| `Sources/JustSnapCapture` | engine, no AppKit | freeze (`CaptureFreezeCoordinator`, `ScreenCaptureKitFrozenDisplayCapturer`), selection and crop (`CaptureSelectionSession`, `SRGBPNGCropper`, `encodeSRGBPNG`), annotations (`CaptureAnnotation`, `CaptureAnnotationScene`, `CaptureAnnotationRenderer`, `CaptureAnnotationBackdrop`), snap regions (`CaptureSnapRegionResolver`), coordinates (`CaptureCoordinateMapper`), screen recording permission (`CoreGraphicsScreenCapturePermissionChecker`, `ScreenCapturePermissionCoordinator`, `UserDefaultsPermissionRequestHistoryStore`) |
 | `Sources/JustSnapCaptureUI` | AppKit | `CaptureFlow` (the whole capture, start to confirmed selection), the overlay (`FrozenCaptureOverlayController`), the window list (`CoreGraphicsCaptureWindowListing`) and the display monitor (`CaptureDisplayMonitor`) |
 | `Tests/JustSnapCaptureTests`, `Tests/JustSnapCaptureUITests` | Swift Testing | the module's tests; the UI tests open real windows |
 | `Tests/JustSnapCaptureTestSupport` | test-only | `.keyboardExclusive`, a test trait that keeps tests taking the keyboard from overlapping, also across test targets (see Tests); `PNGPixels`, which reads the pixels of a PNG |
@@ -82,7 +82,7 @@ The hooks of `start` let the host app join the capture without the flow knowing 
 While a capture is on screen, the host app can:
 
 - `currentSelectionPNG()`: read the crop of the selection as it is after any adjustment still being cropped. It never carries annotations.
-- `currentAnnotatedSelectionPNG()`: the same crop with the annotations drawn in at its pixel size, or the crop itself when there are none.
+- `currentAnnotatedSelectionPNG()`: the same crop with the annotations drawn in at its pixel size, or the crop itself when there are none. A mosaic or blur takes its pixels from the display's frozen frame, so also from outside the selection, and the overlay and this PNG show the same.
 - `annotationSettings`: the tool, colour and width the next annotation is drawn with. A capture starts with the defaults (no tool, the first colour, width 2); a new selection keeps what was set. `undoAnnotation()` and `redoAnnotation()` walk the history, and the handlers' `onAnnotationHistoryChange` tells when either has something to do, so the host can enable its buttons.
 - `presentAlert(_:onDisplay:)`: show an alert as a sheet of the overlay. A modal alert would land under the overlay, which sits at the screen-saver level.
 - `setSelectionEnabled(_:)`: hold the overlay still while a panel such as a save panel is open.

@@ -13,6 +13,8 @@ public enum CaptureAnnotationTool: CaseIterable, Equatable, Sendable {
     case arrow
     case line
     case pen
+    case mosaic
+    case blur
 }
 
 /// The colours the user can choose from, in the order the toolbar lists them.
@@ -101,6 +103,10 @@ public struct CaptureAnnotation: Equatable, Sendable {
         case arrow(start: CGPoint, end: CGPoint)
         /// The pointer's path, one point for each place it was seen to be at.
         case pen(points: [CGPoint])
+        /// The box spanned by two corner points, shown as square blocks of the frozen frame's average colours.
+        case mosaic(start: CGPoint, end: CGPoint)
+        /// The box spanned by two corner points, shown as the frozen frame blurred.
+        case blur(start: CGPoint, end: CGPoint)
     }
 
     /// A box under this many points on a side, or a line or arrow under this many points long, is dropped when the
@@ -120,6 +126,8 @@ public struct CaptureAnnotation: Equatable, Sendable {
         case .arrow: shape = .arrow(start: point, end: point)
         case .line: shape = .line(start: point, end: point)
         case .pen: shape = .pen(points: [point])
+        case .mosaic: shape = .mosaic(start: point, end: point)
+        case .blur: shape = .blur(start: point, end: point)
         }
         self.style = style
     }
@@ -132,10 +140,20 @@ public struct CaptureAnnotation: Equatable, Sendable {
         case let .ellipse(start, _): shape = .ellipse(start: start, end: point)
         case let .arrow(start, _): shape = .arrow(start: start, end: point)
         case let .line(start, _): shape = .line(start: start, end: point)
+        case let .mosaic(start, _): shape = .mosaic(start: start, end: point)
+        case let .blur(start, _): shape = .blur(start: start, end: point)
         case var .pen(points):
             guard points.last != point else { return }
             points.append(point)
             shape = .pen(points: points)
+        }
+    }
+
+    /// Whether the annotation shows the frozen frame's pixels, changed, instead of strokes of its own.
+    var isPixelEffect: Bool {
+        switch shape {
+        case .mosaic, .blur: true
+        default: false
         }
     }
 
@@ -144,7 +162,7 @@ public struct CaptureAnnotation: Equatable, Sendable {
     /// length, and a pen stroke some movement.
     public var hasUsableSize: Bool {
         switch shape {
-        case let .rectangle(start, end), let .ellipse(start, end):
+        case let .rectangle(start, end), let .ellipse(start, end), let .mosaic(start, end), let .blur(start, end):
             abs(end.x - start.x) >= Self.minimumExtent && abs(end.y - start.y) >= Self.minimumExtent
         case let .line(start, end), let .arrow(start, end):
             hypot(end.x - start.x, end.y - start.y) >= Self.minimumExtent
@@ -153,11 +171,13 @@ public struct CaptureAnnotation: Equatable, Sendable {
         }
     }
 
-    /// The area the drawn annotation can touch, stroke included.
+    /// The area the drawn annotation can touch, stroke included. A mosaic or blur has no stroke: it is its box.
     public var bounds: CGRect {
         let reach = CGFloat(style.width) / 2
         let covered: CGRect
         switch shape {
+        case let .mosaic(start, end), let .blur(start, end):
+            return CGRect.spanned(by: [start, end])
         case let .rectangle(start, end), let .ellipse(start, end), let .line(start, end):
             covered = CGRect.spanned(by: [start, end])
         case let .arrow(start, end):

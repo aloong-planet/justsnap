@@ -29,6 +29,8 @@
 "capture.annotation.arrow" = "Arrow";
 "capture.annotation.line" = "Line";
 "capture.annotation.pen" = "Pen";
+"capture.annotation.mosaic" = "Mosaic";
+"capture.annotation.blur" = "Blur";
 "capture.annotation.strokeWidth" = "Stroke Width";
 "capture.annotation.undo" = "Undo";
 "capture.annotation.redo" = "Redo";

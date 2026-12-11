@@ -222,6 +222,8 @@ extension CaptureAnnotationTool {
         case .arrow: JustSnapStrings.annotationArrow
         case .line: JustSnapStrings.annotationLine
         case .pen: JustSnapStrings.annotationPen
+        case .mosaic: JustSnapStrings.annotationMosaic
+        case .blur: JustSnapStrings.annotationBlur
         }
     }
 
@@ -232,6 +234,8 @@ extension CaptureAnnotationTool {
         case .arrow: .arrowUpRight
         case .line: .slash
         case .pen: .pencil
+        case .mosaic: .texture
+        case .blur: .blurOn
         }
     }
 }

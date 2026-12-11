@@ -74,8 +74,8 @@ struct CaptureAnnotationSceneTests {
 struct CaptureAnnotationSizeTests {
     // capture-annotation::REQ-002/AC-06
     @Test(
-        "a rectangle or ellipse under 3 points on either side is dropped",
-        arguments: [CaptureAnnotationTool.rectangle, .ellipse],
+        "a rectangle, ellipse, mosaic or blur under 3 points on either side is dropped",
+        arguments: [CaptureAnnotationTool.rectangle, .ellipse, .mosaic, .blur],
         [
             (width: 2.9, height: 50.0, kept: false),
             (width: 50.0, height: 2.9, kept: false),

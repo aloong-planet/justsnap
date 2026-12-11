@@ -201,6 +201,290 @@ struct CaptureAnnotationRendererTests {
     }
 }
 
+// Mosaic and Blur in the produced PNG (capture-annotation::REQ-002/AC-03, capture-annotation::REQ-001/AC-04).
+//
+// The display is 100 × 80 points, at 2 pixels per point unless a test says otherwise, with the selection of the suite
+// above: x 10...60 and y 20...60 points. The frozen frame is a pattern whose pixels tell where they are, so a block's
+// average colour is worked out by hand from the pattern: in `gradient` the red of a pixel is its column in the
+// display and the green its row, counted from the top, so the average of a run of columns is the middle of the run.
+// An average of an even number of columns lies halfway between two values, and a pixel is a whole number, so what
+// is read may differ by one from what is worked out.
+@Suite("Capture annotation mosaic and blur")
+struct CaptureAnnotationEffectTests {
+    // capture-annotation::REQ-002/AC-03
+    @Test("a mosaic shows each block as the average colour of the pixels it covers, from the box's top left, cut off by its other edges")
+    func mosaicShowsBlockAverages() throws {
+        let fixture = try FrozenFixture.gradient()
+        // The box x 20...47 and y 25...53 points is the display pixels 40..<94 across and 54..<110 down, which are the
+        // PNG's 20..<74 across and 14..<70 down. Its blocks (width 2 is 6 points, 12 pixels) start at its top left, so
+        // they cover the display columns 40..<52, 52..<64, 64..<76, 76..<88 and a last one of 88..<94, and the rows
+        // 54..<66, 66..<78, 78..<90, 90..<102 and a last one of 102..<110.
+        let columns: [(png: ClosedRange<Int>, red: Double)] = [
+            (20...31, 45.5), (32...43, 57.5), (44...55, 69.5), (56...67, 81.5), (68...73, 90.5),
+        ]
+        let rows: [(png: ClosedRange<Int>, green: Double)] = [
+            (14...25, 59.5), (26...37, 71.5), (38...49, 83.5), (50...61, 95.5), (62...69, 105.5),
+        ]
+        let topLeftToBottomRight = drawn(.mosaic, through: [(20, 53), (47, 25)], color: .red, width: 2)
+        let bottomRightToTopLeft = drawn(.mosaic, through: [(47, 25), (20, 53)], color: .red, width: 2)
+
+        let output = try fixture.render([topLeftToBottomRight])
+        let image = try PNGPixels(png: output)
+
+        for column in columns {
+            for row in rows {
+                for (x, y) in [(column.png.lowerBound, row.png.lowerBound), (column.png.upperBound, row.png.upperBound),
+                               (column.png.lowerBound, row.png.upperBound), (column.png.upperBound, row.png.lowerBound)] {
+                    expectPixel(image, x, y, red: column.red, green: row.green)
+                }
+            }
+        }
+        // Outside the box the picture is the frame's own: the PNG pixel (x, y) is the display pixel (x + 20, y + 40).
+        for (x, y) in [(19, 20), (74, 20), (30, 13), (30, 70)] {
+            expectPixel(image, x, y, red: Double(x + 20), green: Double(y + 40))
+        }
+        #expect(try fixture.render([bottomRightToTopLeft]) == output, "the same box, dragged from the other corner")
+    }
+
+    // capture-annotation::REQ-002/AC-03: the blocks' width follows the stroke width, and the display's scale takes it to pixels.
+    @Test(
+        "a mosaic's blocks are as wide as the stroke width and the display's scale make them",
+        arguments: [
+            (width: 1, scale: 2, blockPixels: 12),
+            (width: 2, scale: 2, blockPixels: 12),
+            (width: 3, scale: 2, blockPixels: 18),
+            (width: 6, scale: 2, blockPixels: 36),
+            (width: 2, scale: 1, blockPixels: 6),
+            (width: 4, scale: 1, blockPixels: 12),
+        ]
+    )
+    func mosaicBlockWidth(width: Int, scale: Int, blockPixels: Int) throws {
+        let fixture = try FrozenFixture.gradient(scale: scale)
+        // The box x 11...59 points lies wholly inside the selection: 48 × scale pixels, from the PNG column `scale`.
+        let mosaic = drawn(.mosaic, through: [(11, 58), (59, 22)], color: .red, width: width)
+
+        let image = try PNGPixels(png: try fixture.render([mosaic]))
+
+        // Every block of a row is one value, and the blocks' values differ, so the runs of equal values are the blocks.
+        let total = 48 * scale
+        let expected = Array(repeating: blockPixels, count: total / blockPixels)
+            + (total % blockPixels == 0 ? [] : [total % blockPixels])
+        #expect(image.runLengths(ofRedAtRow: 10 * scale, in: scale..<(scale + total)) == expected)
+    }
+
+    // capture-annotation::REQ-002/AC-03: the blur's radius follows the stroke width, and the display's scale takes it to pixels.
+    @Test(
+        "a blur spreads an edge by the radius the stroke width gives, in points scaled by the display's scale",
+        arguments: [
+            // The standard deviation of the Gaussian, in pixels: 2 points at 2 pixels per point, and 6 points.
+            (width: 1, sigma: 4.0),
+            (width: 3, sigma: 12.0),
+        ]
+    )
+    func blurRadius(width: Int, sigma: Double) throws {
+        // Black left of the display's column 100 and white from it on, so a Gaussian blur gives the normal
+        // distribution function across the edge: the PNG column x is the display column x + 20.
+        let fixture = try FrozenFixture(scale: 2) { x, _ in x < 100 ? (0, 0, 0) : (255, 255, 255) }
+        let blur = drawn(.blur, through: [(11, 58), (59, 22)], color: .red, width: width)
+
+        let image = try PNGPixels(png: try fixture.render([blur]))
+
+        for column in [60, 72, 79, 80, 84, 88, 92] {
+            let distance = Double(column + 20) + 0.5 - 100
+            let expected = 255 * 0.5 * (1 + erf(distance / (sigma * 2.0.squareRoot())))
+            for row in [10, 40, 70] {
+                let value = Double(image.pixel(x: column, y: row)[0])
+                #expect(abs(value - expected) <= 8, "column \(column), row \(row): \(value), expected about \(expected)")
+            }
+        }
+        // Far from the edge nothing changes.
+        #expect(image.pixel(x: 10, y: 40)[0] == 0)
+    }
+
+    // capture-annotation::REQ-001/AC-04
+    @Test("a mosaic and a blur look the same whatever colour is chosen", arguments: [CaptureAnnotationTool.mosaic, .blur])
+    func colourIsIgnored(tool: CaptureAnnotationTool) throws {
+        let fixture = try FrozenFixture.gradient()
+        let red = drawn(tool, through: [(20, 53), (47, 25)], color: .red, width: 2)
+        let blue = drawn(tool, through: [(20, 53), (47, 25)], color: .blue, width: 2)
+
+        let inRed = try fixture.render([red])
+
+        #expect(inRed == (try fixture.render([blue])))
+        #expect(inRed != (try fixture.capture()), "the drawing is in the picture at all")
+    }
+
+    // capture-annotation::REQ-002/AC-03
+    @Test(
+        "a mosaic or blur covers what was drawn before it, and what is drawn after it stays on top",
+        arguments: [CaptureAnnotationTool.mosaic, .blur]
+    )
+    func effectsTakeTheFrameAlone(tool: CaptureAnnotationTool) throws {
+        let fixture = try FrozenFixture.gradient()
+        let effect = drawn(tool, through: [(20, 53), (47, 25)], color: .red, width: 2)
+        // A blue outline wholly inside the box: its left edge is the PNG's columns 28 to 31.
+        let outline = rectangle(from: (25, 30), to: (40, 48), color: .blue, width: 2)
+
+        let alone = try fixture.render([effect])
+        let drawnBefore = try fixture.render([outline, effect])
+        let drawnAfter = try PNGPixels(png: try fixture.render([effect, outline]))
+
+        #expect(drawnBefore == alone, "nothing of the outline shows through, or into the blocks or the blur")
+        #expect(drawnAfter.pixel(x: 30, y: 42) == [45, 132, 196, 255], "the outline is sharp on top")
+        #expect(try PNGPixels(png: alone).pixel(x: 30, y: 42) != [45, 132, 196, 255])
+    }
+
+    // capture-annotation::REQ-002/AC-03, capture-annotation::REQ-004/AC-01: what the overlay shows of a block that
+    // reaches out of the selection is its average over the whole block, so the PNG has to take that average too.
+    @Test("a block that crosses the selection's edge is the average of the whole block, the part outside included")
+    func blockCrossingTheSelectionEdge() throws {
+        let fixture = try FrozenFixture.gradient()
+        // The box starts at the display pixel (14, 60), 6 pixels left of the selection, so its first block
+        // covers the display columns 14..<26 and the PNG shows the columns from 20: the block's average of
+        // 19.5 over the whole block, not the 22.5 of the part inside. Its next block is 26..<38, which is 31.5.
+        let mosaic = drawn(.mosaic, through: [(7, 50), (40, 22)], color: .red, width: 2)
+
+        let image = try PNGPixels(png: try fixture.render([mosaic]))
+
+        expectPixel(image, 0, 20, red: 19.5, green: 65.5)
+        expectPixel(image, 5, 31, red: 19.5, green: 65.5)
+        expectPixel(image, 6, 20, red: 31.5, green: 65.5)
+    }
+
+    // capture-annotation::REQ-002/AC-03: a drag can end past the display's edge, where there is no frame.
+    @Test("a box reaching past the display's edge keeps its blocks where its top left puts them")
+    func boxPastTheDisplayEdge() throws {
+        let fixture = try FrozenFixture.gradient()
+        // The box starts at the point (50, 100), 20 points above the display's top, and runs 80 points past its right
+        // side. Its blocks start at the display column 100 and, 12 pixels tall, at the row -40, so the block of
+        // the rows 32..<44 is the first to reach the selection (which starts at the row 40).
+        let mosaic = drawn(.mosaic, through: [(50, 100), (130, 30)], color: .red, width: 2)
+
+        let image = try PNGPixels(png: try fixture.render([mosaic]))
+
+        expectPixel(image, 85, 2, red: 105.5, green: 37.5)
+        expectPixel(image, 85, 6, red: 105.5, green: 49.5)
+        expectPixel(image, 79, 2, red: 99, green: 42)
+    }
+
+    // capture-annotation::REQ-003/AC-01
+    @Test("a mosaic or blur wholly outside the selection leaves the PNG as the capture", arguments: [CaptureAnnotationTool.mosaic, .blur])
+    func effectOutsideSelection(tool: CaptureAnnotationTool) throws {
+        let fixture = try FrozenFixture.gradient()
+        let outside = drawn(tool, through: [(65, 50), (90, 22)], color: .red, width: 2)
+
+        #expect(try fixture.render([outside]) == (try fixture.capture()))
+    }
+
+    // The throw is what the host turns into its copy-failed and save-failed alerts.
+    @Test("a mosaic with no frozen frame to take its pixels from is an error, not an unannotated picture")
+    func missingFrameThrows() throws {
+        let fixture = try FrozenFixture.gradient()
+        let mosaic = drawn(.mosaic, through: [(20, 53), (47, 25)], color: .red, width: 2)
+
+        #expect(throws: CaptureAnnotationRenderError.missingFrozenFrame) {
+            try fixture.render([mosaic], passingFrame: false)
+        }
+    }
+}
+
+/// A frozen frame of the fixture display, its selection's crop and the geometry that relates them.
+private struct FrozenFixture {
+    let scale: Int
+    let frame: CGImage
+
+    /// The display's pixels are `pixel(column, row)`, rows counted from the top.
+    init(scale: Int, pixel: (Int, Int) -> (UInt8, UInt8, UInt8)) throws {
+        self.scale = scale
+        let width = 100 * scale, height = 80 * scale
+        var bytes = [UInt8](repeating: 255, count: width * height * 4)
+        for row in 0..<height {
+            for column in 0..<width {
+                let (red, green, blue) = pixel(column, row)
+                let offset = (row * width + column) * 4
+                bytes[offset] = red
+                bytes[offset + 1] = green
+                bytes[offset + 2] = blue
+            }
+        }
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let provider = CGDataProvider(data: Data(bytes) as CFData),
+              let image = CGImage(
+                  width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                  space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                  provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+              ) else {
+            throw FixtureError.noFrame
+        }
+        frame = image
+    }
+
+    enum FixtureError: Error { case noFrame }
+
+    /// Red is the display column and green the display row.
+    static func gradient(scale: Int = 2) throws -> FrozenFixture {
+        try FrozenFixture(scale: scale) { column, row in (UInt8(column), UInt8(row), 0) }
+    }
+
+    let selection = CGRect(x: 10, y: 20, width: 50, height: 40)
+
+    var geometry: CaptureDisplayGeometry {
+        CaptureDisplayGeometry(
+            displayID: 1, logicalX: 0, logicalY: 0, logicalWidth: 100, logicalHeight: 80,
+            pixelWidth: 100 * scale, pixelHeight: 80 * scale, rotationDegrees: 0
+        )
+    }
+
+    /// The selection in the display's pixels: x 10...60 and y 20...60 points, rows counted from the top.
+    var pixelRect: PixelRect {
+        PixelRect(x: 10 * scale, y: 20 * scale, width: 50 * scale, height: 40 * scale)
+    }
+
+    /// The selection's crop of the frame, as the capture module crops it.
+    func capture() throws -> Data {
+        let crop = CGRect(x: pixelRect.x, y: pixelRect.y, width: pixelRect.width, height: pixelRect.height)
+        return try encodeSRGBPNG(try #require(frame.cropping(to: crop)))
+    }
+
+    func render(_ annotations: [CaptureAnnotation], passingFrame: Bool = true) throws -> Data {
+        try CaptureAnnotationRenderer.annotatedPNG(
+            capture: try capture(),
+            annotations: annotations,
+            frame: passingFrame ? frame : nil,
+            geometry: geometry,
+            pixelRect: pixelRect,
+            selection: selection
+        )
+    }
+}
+
+/// Reads a pixel of the PNG as the red and green of the pattern, which an average or a rounding may put one off.
+private func expectPixel(
+    _ image: PNGPixels, _ x: Int, _ y: Int, red: Double, green: Double,
+    sourceLocation: SourceLocation = #_sourceLocation
+) {
+    let pixel = image.pixel(x: x, y: y)
+    #expect(
+        abs(Double(pixel[0]) - red) <= 1 && abs(Double(pixel[1]) - green) <= 1 && pixel[2] == 0 && pixel[3] == 255,
+        "the pixel (\(x), \(y)) is \(pixel), expected red \(red), green \(green)",
+        sourceLocation: sourceLocation
+    )
+}
+
+private extension PNGPixels {
+    /// The lengths of the runs of equal red along a row, over the columns in `range`.
+    func runLengths(ofRedAtRow row: Int, in range: Range<Int>) -> [Int] {
+        var runs: [Int] = []
+        var previous: Int?
+        for column in range {
+            let red = pixel(x: column, y: row)[0]
+            if red == previous { runs[runs.count - 1] += 1 } else { runs.append(1) }
+            previous = red
+        }
+        return runs
+    }
+}
+
 private func rectangle(
     from start: (Double, Double),
     to end: (Double, Double),

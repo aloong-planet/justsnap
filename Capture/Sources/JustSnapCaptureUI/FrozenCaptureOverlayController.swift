@@ -323,6 +323,11 @@ public final class FrozenCaptureOverlayController {
     /// The annotations of the selection on screen, in the order they were drawn.
     var currentAnnotations: [CaptureAnnotation] { annotations.scene.annotations }
 
+    /// The frozen frame shown on the overlay of a display.
+    func frozenFrame(ofDisplay displayID: UInt32) -> CGImage? {
+        panels.first { $0.displayID == displayID }?.overlayView?.backdrop?.frame
+    }
+
     private func refreshAnnotations(of session: CaptureAnnotationSession) {
         guard session === annotations || session === pendingAnnotations else { return }
         for panel in pendingPanels + panels {
@@ -526,8 +531,13 @@ private final class CaptureOverlayView: NSView {
 
     func attach(_ display: FrozenCaptureDisplay) {
         geometry = display.geometry
+        backdrop = CaptureAnnotationBackdrop(frame: display.frame.image, geometry: display.geometry)
+        annotationLayer.backdrop = backdrop
         updateLayers { frameLayer.contents = display.frame.image }
     }
+
+    /// The frozen frame this overlay shows, which a mosaic or blur takes its pixels from.
+    private(set) var backdrop: CaptureAnnotationBackdrop?
 
     /// `pointer` is where the pointer is in this view, or `nil` when it is on another display.
     func attachSnapRegions(_ region: ((CGPoint) -> CGRect)?, pointer: CGPoint?) {
@@ -954,6 +964,10 @@ private final class CaptureOverlayView: NSView {
 private final class CaptureAnnotationLayer: CALayer {
     private var annotations: [CaptureAnnotation] = []
     private var origin = CGPoint.zero
+    /// The frozen frame that a mosaic or blur takes its pixels from.
+    var backdrop: CaptureAnnotationBackdrop? {
+        didSet { setNeedsDisplay() }
+    }
 
     override init() {
         super.init()
@@ -979,8 +993,10 @@ private final class CaptureAnnotationLayer: CALayer {
 
     override func draw(in context: CGContext) {
         context.translateBy(x: -origin.x, y: -origin.y)
-        for annotation in annotations {
-            CaptureAnnotationRenderer.draw(annotation, in: context)
+        // The layer is as big as the selection, so an annotation off it shows nothing, and a mosaic or blur
+        // that far off is not worth computing.
+        for annotation in annotations where annotation.bounds.intersects(frame) {
+            CaptureAnnotationRenderer.draw(annotation, in: context, backdrop: backdrop)
         }
     }
 }
