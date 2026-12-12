@@ -18,6 +18,7 @@ import JustSnapUI
 // with a physical pointer. Also not covered: the alert shown when the annotations cannot be drawn into the crop,
 // because a crop that cannot be read cannot be made through the public interface.
 extension ProviderApplicationTests {
+    private static let red = [226, 59, 59, 255]
     private static let blue = [45, 132, 196, 255]
     private static let white = [255, 255, 255, 255]
     private static let selection = CGRect(x: 100, y: 200, width: 200, height: 100)
@@ -268,6 +269,89 @@ extension ProviderApplicationTests {
         }
     }
 
+    // capture-annotation::REQ-001/AC-05: the toolbar's side of it, which the flow's own reset does not reach.
+    @Test("a new capture starts with no tool selected and the default colour: pressing Rectangle selects it and draws in red")
+    func newCaptureStartsWithTheToolbarAtItsDefaults() async throws {
+        try await withAnnotationFixture { fixture, _, _ in
+            // The first capture leaves the toolbar with Rectangle and blue chosen.
+            let (overlay, toolbar) = try await completeSelection(fixture)
+            try await Self.drawBlueRectangle(overlay: overlay, toolbar: toolbar)
+            try pressEscape(overlay)
+            try await eventually { try mainScreenOverlay() == nil && captureToolbar() == nil }
+
+            // In the second one a first press on Rectangle selects it, as it does on a toolbar with no tool selected: had
+            // the toolbar kept the old choice, the press would deselect it and nothing would be drawn.
+            let (secondOverlay, secondToolbar) = try await completeSelection(fixture)
+            try await pressAnnotationControl(.tool(.rectangle), in: secondToolbar)
+            try drag(secondOverlay, from: NSPoint(x: 150, y: 230), to: NSPoint(x: 250, y: 270))
+            pumpNativeEvents(secondOverlay)
+            try click(secondToolbar, at: try toolbarIconCenter(secondToolbar, fromEnd: 2))
+            try await eventually { fixture.clipboard.written.count == 1 }
+
+            let png = try PNGPixels(png: try #require(fixture.clipboard.written.last))
+            // The default red, and the default width of 2 points, which is 4 pixels at 2 pixels per point.
+            #expect(png.columns(at: 100, matching: Self.red, in: 90..<110) == [98, 99, 100, 101])
+        }
+    }
+
+    // The failure mode "Extract or Translate is pressed while a text input is open".
+    @Test("Extract and Translate leave an open text input open with its text, and the model gets the Capture", arguments: ["Extract", "Translate"])
+    func operationsLeaveAnOpenTextInputOpen(operation: String) async throws {
+        try await withAnnotationFixture { fixture, model, display in
+            let capture = try await expectedCapture(of: Self.selection, on: display)
+            let (overlay, toolbar) = try await completeSelection(fixture)
+            try await pressAnnotationControl(.tool(.text), in: toolbar)
+            try click(overlay, at: NSPoint(x: 120, y: 290))
+            let input = try requireFixture(overlay.firstResponder as? NSTextView)
+            try requireFixture(input as? NSTextInputClient).insertText("T", replacementRange: NSRange(location: NSNotFound, length: 0))
+            pumpNativeEvents(overlay)
+
+            if operation == "Extract" {
+                try await clickExtract(toolbar)
+            } else {
+                try await clickTranslate(toolbar)
+            }
+            try await eventually { await fixture.http.imageRequests.count == 1 }
+
+            #expect(sentPNG(try #require(await fixture.http.imageRequests.first)) == capture, "the request carries the Capture")
+            #expect(overlay.firstResponder === input && input.string == "T", "the input is open with its text")
+            // Each operation's own answer: an extraction is a source text, a translation is segments.
+            if operation == "Extract" {
+                try await fixture.http.finishImage(source: "Extracted")
+            } else {
+                try await fixture.http.finishImage(source: "Source", translation: "Translated")
+            }
+            try await waitForResultIdle(model)
+            #expect(resultBoxShowsAResult(), "the operation ended with a result, not an error")
+            #expect(overlay.firstResponder === input && input.string == "T", "and stays so after the result is in")
+        }
+    }
+
+    // The failure mode "The toolbar's Undo or Redo is pressed while a text input is open".
+    @Test("the toolbar's Undo and Redo act on the annotations and leave an open text input open with its text")
+    func toolbarUndoAndRedoLeaveAnOpenTextInputOpen() async throws {
+        try await withAnnotationFixture { fixture, _, _ in
+            let (overlay, toolbar) = try await completeSelection(fixture)
+            try await Self.drawBlueRectangle(overlay: overlay, toolbar: toolbar)
+            // The rectangle's left edge, middle row; the input opens at (120, 290), well away from it.
+            let edge = NSPoint(x: 150, y: 250)
+            #expect(Self.looksBlue(try overlayPixel(overlay, at: edge)), "the rectangle is there")
+            try await pressAnnotationControl(.tool(.text), in: toolbar)
+            try click(overlay, at: NSPoint(x: 120, y: 290))
+            let input = try requireFixture(overlay.firstResponder as? NSTextView)
+            try requireFixture(input as? NSTextInputClient).insertText("T", replacementRange: NSRange(location: NSNotFound, length: 0))
+            pumpNativeEvents(overlay)
+
+            try await pressAnnotationControl(.undo, in: toolbar)
+            #expect(try overlayPixel(overlay, at: edge) == Self.white, "the Undo button removed the rectangle")
+            #expect(overlay.firstResponder === input && input.string == "T", "and the input is open with its text")
+
+            try await pressAnnotationControl(.redo, in: toolbar)
+            #expect(Self.looksBlue(try overlayPixel(overlay, at: edge)), "the Redo button brought it back")
+            #expect(overlay.firstResponder === input && input.string == "T", "and the input is still open with its text")
+        }
+    }
+
     // The failure mode "the selected display stops being valid".
     @Test("when the selected display changes the capture ends and the annotations go with it")
     func displayChangeDiscardsAnnotations() async throws {
@@ -347,6 +431,13 @@ private func pressCommandKey(_ key: String, in window: NSWindow) throws {
         timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
         characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: key == "z" ? 6 : 16
     )))
+}
+
+/// Whether the result box shows a result, not an error.
+@MainActor
+private func resultBoxShowsAResult() -> Bool {
+    if case .text? = resultBoxPresentation()?.body { return true }
+    return false
 }
 
 /// Red, green, blue and alpha the overlay renders at one point of its window.

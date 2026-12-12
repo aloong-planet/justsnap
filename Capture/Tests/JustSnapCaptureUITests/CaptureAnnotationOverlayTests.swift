@@ -9,7 +9,9 @@ import JustSnapCaptureTestSupport
 // Window A of the snap list is the selection: (100, H − 300, 300, 200) in local points, as in the overlay
 // tests. What the overlay shows is read by rendering its layers, so the pixels are what the user sees.
 // Not covered here, checked on the installed build: the crosshair cursor over the selection while a tool is
-// selected, which only a real pointer shows.
+// selected, which only a real pointer shows. (A probe moved the pointer over the selection in a test process, with
+// and without a tool, and `NSCursor.currentSystem` stayed the arrow in all three places, also where the cursor rect
+// of an open hand applies, so the cursor rects cannot be read from a test.)
 // Keyboard-exclusive: the shortcut tests read which window has the keyboard after sending events.
 @Suite("Capture annotation overlay", .serialized, .keyboardExclusive)
 @MainActor
@@ -245,6 +247,38 @@ struct CaptureAnnotationOverlayTests {
         #expect(try renderedRGBA(panel, at: NSPoint(x: 200, y: height - 150)) == Self.red, "Undo did nothing")
         #expect(try renderedAlpha(panel, at: NSPoint(x: 340, y: height - 150)) == 0, "no second rectangle")
         #expect(log.history == history)
+    }
+
+    // The failure mode "the save panel or an alert is open over the overlay": the redo shortcuts as well as ⌘Z. They share
+    // a guard with ⌘Z but are separate branches of the shortcut handling, so each is read on its own.
+    @Test(
+        "while the overlay is held still ⇧⌘Z and ⌘Y redo nothing, and they redo again once it is released",
+        arguments: [("z", true), ("y", false)]
+    )
+    func heldOverlayRedoesNothing(key: String, shift: Bool) throws {
+        let height = try primaryScreen().frame.height
+        let (controller, panel, log) = try selectedWindow()
+        defer { controller.close() }
+        controller.annotationSettings = CaptureAnnotationSettings(tool: .rectangle, color: .red, width: 6)
+        try drag(panel, from: NSPoint(x: 150, y: height - 250), to: NSPoint(x: 250, y: height - 150))
+        let top = NSPoint(x: 200, y: height - 150)
+        panel.makeKey()
+        try pressKey("z", modifiers: [.command], in: panel)
+        #expect(try renderedAlpha(panel, at: top) == 0, "undone while the overlay is free")
+        let history = log.history
+        let modifiers: NSEvent.ModifierFlags = shift ? [.command, .shift] : [.command]
+
+        controller.setSelectionEnabled(false)
+        panel.makeKey()
+        try pressKey(key, modifiers: modifiers, in: panel)
+
+        #expect(try renderedAlpha(panel, at: top) == 0, "the rectangle is still undone")
+        #expect(log.history == history, "and Undo and Redo were told of nothing")
+
+        controller.setSelectionEnabled(true)
+        panel.makeKey()
+        try pressKey(key, modifiers: modifiers, in: panel)
+        #expect(try renderedRGBA(panel, at: top) == Self.red, "released, the same key redoes it")
     }
 
     // capture-annotation::REQ-002, "applies ... including after an operation has started".
