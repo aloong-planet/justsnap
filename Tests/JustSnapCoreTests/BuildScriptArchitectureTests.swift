@@ -20,6 +20,7 @@ struct BuildScriptArchitectureTests {
             "https://updates.aloongplanet.com/justsnap/appcast-arm64.xml",
             "public-key",
             root.appendingPathComponent("JustSnap.app").path,
+            "development",
         ]
         // A refused architecture must stop before any build starts; if it did
         // not, the missing developer directory makes the build fail fast

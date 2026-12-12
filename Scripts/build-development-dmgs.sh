@@ -8,41 +8,49 @@ feed_base_url="${APPCAST_BASE_URL:-https://development.invalid/justsnap}"
 sparkle_public_key="${SPARKLE_PUBLIC_ED_KEY:-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}"
 project_root="$(cd "$(dirname "$0")/.." && pwd)"
 output_root="${OUTPUT_ROOT:-$project_root/release/$version-development}"
+# Development builds carry their own application identity, so installing one never replaces or shares the data of
+# the release app (ADR-0023).
+identity=development
+# shellcheck source=Scripts/application-identity.sh
+source "$project_root/Scripts/application-identity.sh"
+application_identity "$identity"
 
 mkdir -p "$output_root"
 
 architecture=arm64
 feed_url="$feed_base_url/appcast-$architecture.xml"
-app="$output_root/$architecture/JustSnap.app"
+app="$output_root/$architecture/$application_name.app"
 "$project_root/Scripts/build-macos-app.sh" \
     "$architecture" \
     "$version" \
     "$build_version" \
     "$feed_url" \
     "$sparkle_public_key" \
-    "$app"
+    "$app" \
+    "$identity"
 "$project_root/Scripts/verify-macos-app.sh" \
     "$app" \
     "$architecture" \
     "$version" \
     "$build_version" \
     "$feed_url" \
-    "$sparkle_public_key"
+    "$sparkle_public_key" \
+    "$identity"
 
 staging="$(mktemp -d "${TMPDIR:-/tmp}/justsnap-dmg.XXXXXX")"
 cleanup_staging() {
     rm -rf "$staging"
 }
 trap cleanup_staging EXIT
-/usr/bin/ditto "$app" "$staging/JustSnap.app"
+/usr/bin/ditto "$app" "$staging/$application_name.app"
 ln -s /Applications "$staging/Applications"
-dmg="$output_root/JustSnap-$version-mac-$architecture.dmg"
+dmg="$output_root/${application_name// /-}-$version-mac-$architecture.dmg"
 rm -f "$dmg"
 /usr/bin/hdiutil create \
     -quiet \
     -fs HFS+ \
     -format UDZO \
-    -volname JustSnap \
+    -volname "$application_name" \
     -srcfolder "$staging" \
     "$dmg"
 cleanup_staging

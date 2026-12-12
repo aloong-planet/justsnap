@@ -2,8 +2,8 @@
 
 set -euo pipefail
 
-if [[ $# -ne 6 && $# -ne 8 ]]; then
-    echo "Usage: $0 <app> arm64 <version> <build-version> <feed-url> <sparkle-public-key> [<signing-metadata> <signing-identity>]" >&2
+if [[ $# -ne 7 && $# -ne 9 ]]; then
+    echo "Usage: $0 <app> arm64 <version> <build-version> <feed-url> <sparkle-public-key> release|development [<signing-metadata> <signing-identity>]" >&2
     exit 64
 fi
 
@@ -13,9 +13,18 @@ version="$3"
 build_version="$4"
 feed_url="$5"
 sparkle_public_key="$6"
-signing_metadata="${7:-}"
-signing_identity="${8:-}"
+identity="$7"
+signing_metadata="${8:-}"
+signing_identity="${9:-}"
 project_root="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=Scripts/application-identity.sh
+source "$project_root/Scripts/application-identity.sh"
+application_identity "$identity" || exit 64
+# Developer ID signing and its provisioning profile exist only for the release identity (ADR-0005, ADR-0023).
+if [[ -n "$signing_metadata" && "$identity" != release ]]; then
+    echo "Only a release build is Developer ID signed; got identity '$identity' with signing metadata" >&2
+    exit 64
+fi
 info="$app/Contents/Info.plist"
 executable="$app/Contents/MacOS/JustSnapApp"
 
@@ -36,7 +45,9 @@ assert_plist_value() {
     fi
 }
 
-assert_plist_value CFBundleIdentifier com.loong.justsnap
+assert_plist_value CFBundleIdentifier "$bundle_identifier"
+assert_plist_value CFBundleName "$application_name"
+assert_plist_value CFBundleDisplayName "$application_name"
 assert_plist_value CFBundleIconFile AppIcon
 assert_plist_value CFBundleShortVersionString "$version"
 assert_plist_value CFBundleVersion "$build_version"
@@ -127,10 +138,13 @@ assert_entitlement_value com.apple.security.files.user-selected.read-write true
 assert_entitlement_value com.apple.security.network.client true
 assert_entitlement_value \
     com.apple.security.temporary-exception.mach-lookup.global-name:0 \
-    com.loong.justsnap-spki
+    "$bundle_identifier-spki"
 assert_entitlement_value \
     com.apple.security.temporary-exception.mach-lookup.global-name:1 \
-    com.loong.justsnap-spks
+    "$bundle_identifier-spks"
+assert_entitlement_value \
+    com.apple.security.temporary-exception.shared-preference.read-write:0 \
+    "$bundle_identifier"
 
 "$project_root/Scripts/verify-sparkle-helpers.sh" "$app/Contents/Frameworks/Sparkle.framework/Versions/Current"
 

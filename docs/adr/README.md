@@ -40,3 +40,4 @@ Entries first written before the product was renamed to JustSnap keep its former
 | [0020](0020-serve-releases-from-the-download-host.md) | Serve formal releases and the Sparkle appcast from the download host | Accepted (2026-11-21) |
 | [0021](0021-keep-the-capture-module-independent.md) | Keep the capture module independent of the rest of the app | Accepted (2026-12-10) |
 | [0022](0022-keep-annotations-out-of-model-input.md) | Keep annotations out of model input and history | Accepted (2026-12-11) |
+| [0023](0023-give-development-builds-their-own-application-identity.md) | Give development builds their own application identity | Accepted (2026-12-12) |

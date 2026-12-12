@@ -4,7 +4,9 @@ This page explains the inputs and guarantees of the installer builds. The comman
 
 ## Local builds
 
-The `local` profile builds the arm64 DMG under `release/<version>-development/`. Its DMG is ad-hoc signed and not notarized, so it is only for development.
+The `local` profile builds the arm64 app and DMG under `release/<version>-development/`. Its DMG is ad-hoc signed and not notarized, so it is only for development.
+
+A development build has its own application identity ([ADR-0023](../adr/0023-give-development-builds-their-own-application-identity.md)): Bundle Identifier `com.loong.justsnap.dev`, named `JustSnap Dev`, so the app is `JustSnap Dev.app`, the DMG is `JustSnap-Dev-<version>-mac-arm64.dmg`, and it installs as `/Applications/JustSnap Dev.app` beside the release app. It has its own settings, history, Keychain items, Screen Recording permission and login item; only the managed screenshot folder in Pictures is shared. Sparkle's mach-lookup names and the shared-preference exception follow its identifier. `Scripts/application-identity.sh` defines both identities; `build-macos-app.sh` and `verify-macos-app.sh` take the identity as an argument, and the release build always passes `release`.
 
 `VERSION`, `BUILD_VERSION`, `APPCAST_BASE_URL`, `SPARKLE_PUBLIC_ED_KEY` and `OUTPUT_ROOT` are optional and have development defaults.
 
