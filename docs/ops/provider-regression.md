@@ -20,7 +20,7 @@ bash Scripts/test-live-provider.sh deepseek deepseek-flash /private/tmp/provider
 ## 凭据与副作用
 
 - 默认从对应的 `OPENAI_API_KEY`、`GEMINI_API_KEY` 或 `DEEPSEEK_API_KEY` 环境变量读取；不要把 Key 写进命令、仓库或日志。
-- 本地使用已保存的受保护 Keychain 时，追加 `--keychain`，并在环境中提供 `MACOS_SIGNING_IDENTITY`。脚本用已有 Developer ID 身份和 provisioning profile 构建临时签名测试程序；profile 默认取已安装 App，可由 `MACOS_PROVISIONING_PROFILE` 指定。不申请新权限、不改 Keychain、不安装或启动产品 App，临时程序退出后删除。
+- 本地使用已保存的受保护 Keychain 时，追加 `--keychain`，并在环境中提供 `MACOS_SIGNING_IDENTITY`。脚本用已有 Developer ID 身份和 provisioning profile 构建临时签名测试程序；profile 默认取已安装的正式版 App（`/Applications/JustSnap.app`，开发构建 JustSnap Dev 是 ad-hoc 签名，没有 profile），可由 `MACOS_PROVISIONING_PROFILE` 指定。不申请新权限、不改 Keychain、不安装或启动产品 App，临时程序退出后删除。
 - 明确选择单一 Provider/模型；每次最多两次付费请求，不重试、不回退。只上传程序生成的白底已知文字图片，不读或上传用户历史截图。
 - 缺凭据返回 `blocked` 且进程非零退出；签名、Keychain 读取或报告写入失败同样非零退出，不是跳过成功。
 - JSON 只含 Provider、模型、操作、阶段、耗时、状态以及可用的脱敏请求标识和用量。没有 API Key、图片、正文或原始响应。
