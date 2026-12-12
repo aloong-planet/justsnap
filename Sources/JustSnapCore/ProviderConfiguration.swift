@@ -81,19 +81,59 @@ public struct PendingProviderReplacement: Codable, Equatable, Sendable {
     }
 }
 
+/// The model a Provider had selected when its key went missing, kept for the next readable key
+/// (v1-core failure mode 46).
+public struct KeptModelSelection: Codable, Equatable, Sendable {
+    public let modelID: String
+    public let wasCurrentProvider: Bool
+
+    public init(modelID: String, wasCurrentProvider: Bool) {
+        self.modelID = modelID
+        self.wasCurrentProvider = wasCurrentProvider
+    }
+}
+
 public struct ProviderMetadataState: Codable, Equatable, Sendable {
     public var configurations: [ProviderID: ProviderConfiguration]
     public var pendingReplacements: [ProviderID: PendingProviderReplacement]
     public var currentProvider: ProviderID?
+    public var keptSelections: [ProviderID: KeptModelSelection]
 
     public init(
         configurations: [ProviderID: ProviderConfiguration] = [:],
         pendingReplacements: [ProviderID: PendingProviderReplacement] = [:],
-        currentProvider: ProviderID? = nil
+        currentProvider: ProviderID? = nil,
+        keptSelections: [ProviderID: KeptModelSelection] = [:]
     ) {
         self.configurations = configurations
         self.pendingReplacements = pendingReplacements
         self.currentProvider = currentProvider
+        self.keptSelections = keptSelections
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case configurations, pendingReplacements, currentProvider, keptSelections
+    }
+
+    /// A file written before kept selections existed has no such key and keeps none.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        configurations = try container.decode([ProviderID: ProviderConfiguration].self, forKey: .configurations)
+        pendingReplacements = try container.decode(
+            [ProviderID: PendingProviderReplacement].self, forKey: .pendingReplacements
+        )
+        currentProvider = try container.decodeIfPresent(ProviderID.self, forKey: .currentProvider)
+        keptSelections = try container.decodeIfPresent(
+            [ProviderID: KeptModelSelection].self, forKey: .keptSelections
+        ) ?? [:]
+    }
+
+    /// Makes `provider` current; a Provider whose key went missing while current no longer takes it back.
+    mutating func makeCurrent(_ provider: ProviderID) {
+        currentProvider = provider
+        for (other, kept) in keptSelections where other != provider && kept.wasCurrentProvider {
+            keptSelections[other] = KeptModelSelection(modelID: kept.modelID, wasCurrentProvider: false)
+        }
     }
 }
 
@@ -175,8 +215,10 @@ public actor ProviderConfigurationCoordinator: ProviderSetupConfiguring, Operati
         defer { release(lease) }
         unavailableProviders.insert(provider)
         var state = try await loadMetadata()
-        let previousSelection = state.configurations[provider]?.selectedModelID
+        let kept = state.keptSelections[provider]
+        let previousSelection = state.configurations[provider]?.selectedModelID ?? kept?.modelID
         let restoreCurrentProvider = state.currentProvider == provider
+            || (kept?.wasCurrentProvider == true && state.currentProvider == nil)
         let previousGeneration = try await readCredential(for: provider)?.generation
         try Task.checkCancellation()
         let nextGeneration = makeGeneration()
@@ -237,8 +279,9 @@ public actor ProviderConfigurationCoordinator: ProviderSetupConfiguring, Operati
         }
         try Task.checkCancellation()
         state.configurations[provider] = configuration
+        state.keptSelections[provider] = nil
         if restoreCurrentProvider, configuration.isUsable {
-            state.currentProvider = provider
+            state.makeCurrent(provider)
         }
         state.pendingReplacements[provider] = nil
         try await saveMetadata(state)
@@ -286,6 +329,13 @@ public actor ProviderConfigurationCoordinator: ProviderSetupConfiguring, Operati
             let storedCredential = try await readCredential(for: provider)
             try Task.checkCancellation()
             guard let credential = storedCredential else {
+                // A missing key keeps the model for the next readable key; a read error never gets here (v1-core failure mode 46).
+                if state.pendingReplacements[provider] == nil,
+                   let modelID = state.configurations[provider]?.selectedModelID {
+                    state.keptSelections[provider] = KeptModelSelection(
+                        modelID: modelID, wasCurrentProvider: state.currentProvider == provider
+                    )
+                }
                 state.configurations[provider] = nil
                 state.pendingReplacements[provider] = nil
                 if state.currentProvider == provider { state.currentProvider = nil }
@@ -308,16 +358,21 @@ public actor ProviderConfigurationCoordinator: ProviderSetupConfiguring, Operati
             let modelIDs = try await modelLister.listModels(provider: provider, apiKey: credential.apiKey)
             try Task.checkCancellation()
             let models = Self.offeredModels(modelIDs, of: provider)
+            // An interrupted replacement already carries any kept model in its own configuration.
+            let kept = pending == nil ? state.keptSelections[provider] : nil
+            let selection = pending?.configuration.selectedModelID ?? kept?.modelID
             state.configurations[provider] = ProviderConfiguration(
                 models: models,
-                fetchedAt: now(), selectedModelID: pending?.configuration.selectedModelID.flatMap { selectedModelID in
+                fetchedAt: now(), selectedModelID: selection.flatMap { selectedModelID in
                     models.contains { $0.id == selectedModelID } ? selectedModelID : nil
                 }
             )
-            if pending?.restoreCurrentProvider == true, state.currentProvider == nil,
+            let restoreCurrentProvider = pending?.restoreCurrentProvider == true || kept?.wasCurrentProvider == true
+            if restoreCurrentProvider, state.currentProvider == nil,
                state.configurations[provider]?.isUsable == true {
-                state.currentProvider = provider
+                state.makeCurrent(provider)
             }
+            state.keptSelections[provider] = nil
             state.pendingReplacements[provider] = nil
         }
         if state != originalState { try await saveMetadata(state) }
@@ -395,7 +450,7 @@ public actor ProviderConfigurationCoordinator: ProviderSetupConfiguring, Operati
         )
         state.configurations[provider] = selected
         if state.currentProvider == nil {
-            state.currentProvider = provider
+            state.makeCurrent(provider)
         }
         try await saveMetadata(state)
         return selected
@@ -483,7 +538,7 @@ public actor ProviderConfigurationCoordinator: ProviderSetupConfiguring, Operati
         guard state.configurations[provider]?.isUsable == true else {
             throw ProviderConfigurationError.providerNotUsable
         }
-        state.currentProvider = provider
+        state.makeCurrent(provider)
         try await saveMetadata(state)
     }
 
@@ -494,6 +549,7 @@ public actor ProviderConfigurationCoordinator: ProviderSetupConfiguring, Operati
         var state = try await loadMetadata()
         state.configurations[provider] = nil
         state.pendingReplacements[provider] = nil
+        state.keptSelections[provider] = nil
         if state.currentProvider == provider {
             state.currentProvider = nil
         }

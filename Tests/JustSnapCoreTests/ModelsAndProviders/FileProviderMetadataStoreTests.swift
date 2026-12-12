@@ -4,7 +4,7 @@ import Testing
 
 @Suite("File provider metadata store")
 struct FileProviderMetadataStoreTests {
-    @Test("provider metadata survives reopening without storing an API key")
+    @Test("provider metadata and kept model selections survive reopening without storing an API key")
     func metadataSurvivesReopeningWithoutAPIKey() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -20,7 +20,8 @@ struct FileProviderMetadataStoreTests {
                     selectedModelID: "deepseek-v4-flash-vision-exp"
                 ),
             ],
-            currentProvider: .deepSeek
+            currentProvider: .deepSeek,
+            keptSelections: [.gemini: KeptModelSelection(modelID: "gemini-3.5-flash", wasCurrentProvider: true)]
         )
 
         let store = FileProviderMetadataStore(fileURL: fileURL)
@@ -31,6 +32,34 @@ struct FileProviderMetadataStoreTests {
         let persistedText = try String(contentsOf: fileURL, encoding: .utf8)
         #expect(!persistedText.localizedCaseInsensitiveContains("apiKey"))
         #expect(!persistedText.localizedCaseInsensitiveContains("secret"))
+    }
+
+    @Test("a file written before models were kept for missing keys reads as keeping none")
+    func fileWithoutKeptSelectionsReadsAsNone() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let fileURL = directory.appendingPathComponent("providers.json")
+        let earlierFile = """
+        {"configurations":["deepseek",{"fetchedAt":1787731200000,"models":[{"id":"deepseek-v4-flash-vision-exp",\
+        "visionCompatibility":"verified"}],"selectedModelID":"deepseek-v4-flash-vision-exp"}],\
+        "currentProvider":"deepseek","pendingReplacements":[]}
+        """
+        try Data(earlierFile.utf8).write(to: fileURL)
+
+        let loaded = try await FileProviderMetadataStore(fileURL: fileURL).load()
+
+        #expect(loaded == ProviderMetadataState(
+            configurations: [
+                .deepSeek: ProviderConfiguration(
+                    models: [ProviderModelState(id: "deepseek-v4-flash-vision-exp", visionCompatibility: .verified)],
+                    fetchedAt: Date(timeIntervalSince1970: 1_787_731_200),
+                    selectedModelID: "deepseek-v4-flash-vision-exp"
+                ),
+            ],
+            currentProvider: .deepSeek
+        ))
     }
 
     @Test("a symbolic link in the metadata directory ancestry is rejected")
