@@ -49,7 +49,7 @@ To build a development app and DMG (ad-hoc signed, not notarized), run:
 Scripts/build-development-dmgs.sh
 ```
 
-The output goes to `release/<version>-development/`. Release builds, signing and publishing are described in [docs/ops/macos-signing.md](docs/ops/macos-signing.md).
+The output goes to `release/<version>-development/`. The development app is called JustSnap Dev and has its own identity, so it installs beside a release JustSnap without touching it. Release builds, signing and publishing are described in [docs/ops/macos-signing.md](docs/ops/macos-signing.md).
 
 ### Tests
 

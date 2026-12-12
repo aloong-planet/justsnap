@@ -168,6 +168,7 @@ verify_final_dmg() {
             "$build_version" \
             "$feed_url" \
             "$sparkle_public_key" \
+            release \
             "$signing_metadata" \
             "$signing_identity"
         /usr/sbin/spctl --assess --type execute --verbose=4 "$mountpoint/JustSnap.app"
@@ -191,7 +192,8 @@ signing_metadata="$staging_root/apps/signing-$architecture.plist"
     "$build_version" \
     "$feed_url" \
     "$sparkle_public_key" \
-    "$app"
+    "$app" \
+    release
 sign_application "$app" "$signing_metadata"
 "$app/Contents/MacOS/JustSnapApp" \
     --verify-data-protection-keychain

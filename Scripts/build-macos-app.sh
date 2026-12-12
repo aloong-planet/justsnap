@@ -2,8 +2,8 @@
 
 set -euo pipefail
 
-if [[ $# -ne 6 ]]; then
-    echo "Usage: $0 arm64 <version> <build-version> <feed-url> <sparkle-public-key> <output-app>" >&2
+if [[ $# -ne 7 ]]; then
+    echo "Usage: $0 arm64 <version> <build-version> <feed-url> <sparkle-public-key> <output-app> release|development" >&2
     exit 64
 fi
 
@@ -13,7 +13,10 @@ build_version="$3"
 feed_url="$4"
 sparkle_public_key="$5"
 output_app="$6"
+identity="$7"
 project_root="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=Scripts/application-identity.sh
+source "$project_root/Scripts/application-identity.sh"
 scratch_path="${JUSTSNAP_SCRATCH_PATH:-$project_root/.build}"
 
 case "$architecture" in
@@ -23,6 +26,7 @@ case "$architecture" in
         exit 64
         ;;
 esac
+application_identity "$identity" || exit 64
 
 build_architecture() {
     local triple="$1"
@@ -107,6 +111,8 @@ fi
 /usr/bin/ditto "$sparkle_framework" "$app/Contents/Frameworks/Sparkle.framework"
 
 cp "$project_root/Distribution/Info.plist" "$app/Contents/Info.plist"
+entitlements="$staging_root/JustSnap.entitlements"
+stamp_application_identity "$identity" "$app/Contents/Info.plist" "$entitlements"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_version" "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :SUFeedURL $feed_url" "$app/Contents/Info.plist"
@@ -131,7 +137,7 @@ done
 /usr/bin/codesign \
     --force \
     --sign - \
-    --entitlements "$project_root/Distribution/JustSnap.entitlements" \
+    --entitlements "$entitlements" \
     "$app"
 /usr/bin/codesign --verify --deep --strict --verbose=2 "$app"
 
