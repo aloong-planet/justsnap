@@ -315,8 +315,14 @@ extension ProviderApplicationTests {
 
             #expect(sentPNG(try #require(await fixture.http.imageRequests.first)) == capture, "the request carries the Capture")
             #expect(overlay.firstResponder === input && input.string == "T", "the input is open with its text")
-            try await fixture.http.finishImage(source: "Source", translation: "Translated")
+            // Each operation's own answer: an extraction is a source text, a translation is segments.
+            if operation == "Extract" {
+                try await fixture.http.finishImage(source: "Extracted")
+            } else {
+                try await fixture.http.finishImage(source: "Source", translation: "Translated")
+            }
             try await waitForResultIdle(model)
+            #expect(resultBoxShowsAResult(), "the operation ended with a result, not an error")
             #expect(overlay.firstResponder === input && input.string == "T", "and stays so after the result is in")
         }
     }
@@ -425,6 +431,13 @@ private func pressCommandKey(_ key: String, in window: NSWindow) throws {
         timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
         characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: key == "z" ? 6 : 16
     )))
+}
+
+/// Whether the result box shows a result, not an error.
+@MainActor
+private func resultBoxShowsAResult() -> Bool {
+    if case .text? = resultBoxPresentation()?.body { return true }
+    return false
 }
 
 /// Red, green, blue and alpha the overlay renders at one point of its window.
