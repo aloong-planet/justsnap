@@ -165,15 +165,58 @@ extension ProviderConfigurationCoordinatorTests {
 
     @Test("a validated key whose list lacks the kept model drops it for good")
     func keptModelMissingFromNewListIsDropped() async throws {
-        let (coordinator, _, lister) = try await deepSeekWithLostKey()
+        let (coordinator, stores, lister) = try await deepSeekWithLostKey()
         await lister.list(["other"])
+        let validated = try await coordinator.validateAndSaveKey("new-key", for: .deepSeek)
+        #expect(validated.selectedModelID == nil)
+        #expect(try await coordinator.configurationState().currentProvider == nil)
+        // Losing the key again before a model is picked must not bring the dropped model back.
+        try await stores.credentials.deleteCredential(for: .deepSeek)
+        _ = try await coordinator.reconcileCredentialState(for: .deepSeek)
+        await lister.list(["other", "model"])
+
+        let revalidated = try await coordinator.validateAndSaveKey("newer-key", for: .deepSeek)
+
+        #expect(revalidated.selectedModelID == nil)
+        #expect(try await coordinator.configurationState().currentProvider == nil)
+    }
+
+    @Test("a Provider that was not current when its key went missing does not become current again")
+    func nonCurrentProviderWithLostKeyStaysNonCurrent() async throws {
+        let credentials = MemoryCredentialStore()
+        let lister = ScriptedModelLister()
+        let coordinator = memoryCoordinator(lister: lister, credentials: credentials)
+        _ = try await coordinator.validateAndSaveKey("openai-key", for: .openAI)
+        _ = try await coordinator.selectModel("gpt-4.1", for: .openAI)
+        _ = try await coordinator.validateAndSaveKey("saved-key", for: .deepSeek)
+        _ = try await coordinator.selectModel("model", for: .deepSeek)
+        try await credentials.deleteCredential(for: .deepSeek)
+        _ = try await coordinator.reconcileCredentialState(for: .deepSeek)
+        try await coordinator.clearProvider(.openAI)
 
         let validated = try await coordinator.validateAndSaveKey("new-key", for: .deepSeek)
-        await lister.list(["other", "model"])
-        let refreshed = try await coordinator.refreshModels(for: .deepSeek)
 
-        #expect(validated.selectedModelID == nil)
-        #expect(refreshed.selectedModelID == nil)
+        #expect(validated.selectedModelID == "model")
+        #expect(try await coordinator.configurationState().currentProvider == nil)
+    }
+
+    @Test("a Provider set as current while another's key is missing keeps that one from taking it back")
+    func providerSetCurrentMeanwhileStopsRestoration() async throws {
+        let credentials = MemoryCredentialStore()
+        let lister = ScriptedModelLister()
+        let coordinator = memoryCoordinator(lister: lister, credentials: credentials)
+        _ = try await coordinator.validateAndSaveKey("saved-key", for: .deepSeek)
+        _ = try await coordinator.selectModel("model", for: .deepSeek)
+        _ = try await coordinator.validateAndSaveKey("openai-key", for: .openAI)
+        _ = try await coordinator.selectModel("gpt-4.1", for: .openAI)
+        try await credentials.deleteCredential(for: .deepSeek)
+        _ = try await coordinator.reconcileCredentialState(for: .deepSeek)
+        try await coordinator.setCurrentProvider(.openAI)
+        try await coordinator.clearProvider(.openAI)
+
+        let validated = try await coordinator.validateAndSaveKey("new-key", for: .deepSeek)
+
+        #expect(validated.selectedModelID == "model")
         #expect(try await coordinator.configurationState().currentProvider == nil)
     }
 
