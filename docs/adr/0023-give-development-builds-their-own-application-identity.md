@@ -21,7 +21,7 @@ The files under `Distribution/` hold the release identity, and a development bui
 
 ## Consequences
 
-- Positive: installing a development build never replaces `/Applications/JustSnap.app`, and the development app has its own container, history, preferences, Keychain items, Screen Recording permission and login item, so it does not change the release app's settings or Provider configuration.
+- Positive: installing a development build never replaces `/Applications/JustSnap.app`, and the development app has its own container, history, preferences, Screen Recording permission and login item, so it does not change the release app's settings or Provider configuration.
 - Negative: a development build starts empty: the developer configures its Providers and grants it Screen Recording separately from the release app.
 - Negative: the two apps are different applications, so both run at once as primary instances (ADR-0009 excludes only within an identity), and both register the same default global shortcuts.
 - Negative: a global shortcut is held exclusively by whichever app registers it first, and the other app shows it as conflicting, so one press never triggers both; which app holds it after a login depends on the order they start in.

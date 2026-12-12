@@ -117,6 +117,26 @@ class ApplicationIdentityTests(unittest.TestCase):
                     self.assertRegex(text, re.compile(pattern, re.MULTILINE))
 
 
+def run_verify(app, identity_name, *signing):
+    """Runs Scripts/verify-macos-app.sh on an app path, which these callers never build: it stops before reading it."""
+    return subprocess.run(
+        [
+            "/bin/bash",
+            str(ROOT / "Scripts/verify-macos-app.sh"),
+            app,
+            "arm64",
+            "1.0.0",
+            "1",
+            "https://development.invalid/justsnap/appcast-arm64.xml",
+            "public-key",
+            identity_name,
+            *signing,
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+
 def identity(name):
     """The (bundle identifier, application name) the build scripts use for an identity."""
     result = subprocess.run(
@@ -207,6 +227,7 @@ class BuildIdentityTests(unittest.TestCase):
         for pattern in [
             r'^application_identity "\$identity" \|\| exit 64$',
             r'^assert_plist_value CFBundleIdentifier "\$bundle_identifier"$',
+            r'^assert_plist_value CFBundleName "\$application_name"$',
             r'^assert_plist_value CFBundleDisplayName "\$application_name"$',
             r'global-name:0\s+\\\s*\n\s*"\$bundle_identifier-spki"$',
             r'global-name:1\s+\\\s*\n\s*"\$bundle_identifier-spks"$',
@@ -227,10 +248,29 @@ class BuildIdentityTests(unittest.TestCase):
                     text,
                     re.compile(rf'"\$app" \\\n\s*{re.escape(argument)}\n', re.MULTILINE),
                 )
+        development = (ROOT / "Scripts/build-development-dmgs.sh").read_text(encoding="utf-8")
+        self.assertRegex(development, re.compile(r"^identity=development$", re.MULTILINE))
+        # The DMG's copy of the app is what a drag install puts into /Applications (verify-macos-app.sh checks the
+        # built app's own file name).
         self.assertRegex(
-            (ROOT / "Scripts/build-development-dmgs.sh").read_text(encoding="utf-8"),
-            re.compile(r"^identity=development$", re.MULTILINE),
+            development,
+            re.compile(r'^/usr/bin/ditto "\$app" "\$staging/\$application_name\.app"$', re.MULTILINE),
         )
+
+    def test_the_app_checks_refuse_an_app_file_name_that_is_not_the_identitys(self):
+        for identity_name, file_name in [("development", "JustSnap.app"), ("release", "JustSnap Dev.app")]:
+            with self.subTest(identity=identity_name), tempfile.TemporaryDirectory() as directory:
+                result = run_verify(str(Path(directory) / file_name), identity_name)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Unexpected app file name", result.stderr)
+
+    def test_the_app_checks_refuse_signing_metadata_for_a_development_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = run_verify(
+                str(Path(directory) / f"{DEVELOPMENT_NAME}.app"), "development", "signing.plist", "Developer ID"
+            )
+        self.assertEqual(result.returncode, 64)
+        self.assertIn("Only a release build is Developer ID signed", result.stderr)
 
 
 if __name__ == "__main__":

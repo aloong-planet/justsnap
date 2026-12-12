@@ -25,6 +25,12 @@ if [[ -n "$signing_metadata" && "$identity" != release ]]; then
     echo "Only a release build is Developer ID signed; got identity '$identity' with signing metadata" >&2
     exit 64
 fi
+# The bundle's file name is where a drag install lands, so a development build must never be named JustSnap.app.
+app_file_name="$(basename "${app%/}")"
+if [[ "$app_file_name" != "$application_name.app" ]]; then
+    echo "Unexpected app file name: expected '$application_name.app', got '$app_file_name'" >&2
+    exit 1
+fi
 info="$app/Contents/Info.plist"
 executable="$app/Contents/MacOS/JustSnapApp"
 
