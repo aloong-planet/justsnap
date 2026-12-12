@@ -7,6 +7,7 @@ Website: <https://justsnap.aloongplanet.com/>
 ## Features
 
 - **Capture**: press the shortcut (`⌥⇧S` by default) or the menu bar button. The screen freezes and the window, menu bar item, Dock or display under the pointer is offered as the selection: click to take it, or drag your own rectangle.
+- **Annotate**: mark up the selection before you copy or save it with a rectangle, ellipse, arrow, line, pen, mosaic, blur, text or a numbered badge, in a colour and stroke width you choose, with undo and redo. Text extraction and translation always use the capture without your marks.
 - **Extract Text**: the model returns the text in the selection as Markdown.
 - **Translate**: the model reads the screenshot and returns the original text with its translation, side by side.
 - **Paste**: translate text on the clipboard, or extract or translate an image on the clipboard (`⌥⇧V` by default).
