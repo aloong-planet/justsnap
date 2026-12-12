@@ -56,7 +56,6 @@ struct Ticket07RenderingTests {
                             detail: "DeepSeek · Translate"
                         ),
                     ],
-                    permission: .ready,
                     provider: .ready(
                         provider: .deepSeek,
                         modelID: "deepseek-v4-flash-vision-exp"

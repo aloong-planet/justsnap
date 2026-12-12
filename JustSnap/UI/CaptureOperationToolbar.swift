@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import JustSnapCore
 
@@ -25,13 +26,53 @@ public final class CaptureToolbarState: ObservableObject {
     @Published public var isRequestRunning = false
     /// Operations that cannot start now, while a result is unsaved (v1-core::REQ-011/AC-07).
     @Published public var unavailableOperations: Set<WorkspaceOperationKind> = []
+    /// Operations a press would start as a new request while no Provider and model are usable
+    /// (v1-core::REQ-013/AC-07).
+    @Published public var providerRequiredOperations: Set<WorkspaceOperationKind> = []
 
     public init(targetLanguageCode: String) {
         self.targetLanguageCode = targetLanguageCode
     }
 
     func isBlocked(_ operation: WorkspaceOperationKind) -> Bool {
-        (isRequestRunning && currentOperation != operation) || unavailableOperations.contains(operation)
+        (isRequestRunning && currentOperation != operation)
+            || unavailableOperations.contains(operation)
+            || providerRequiredOperations.contains(operation)
+    }
+
+    /// Why the operation cannot start, when that is the missing Provider or model.
+    func providerHint(for operation: WorkspaceOperationKind) -> String? {
+        providerRequiredOperations.contains(operation) ? JustSnapStrings.captureProviderRequiredHint : nil
+    }
+}
+
+/// A transparent AppKit view that carries a tooltip over the control drawn on it. A control that is
+/// disabled is not given a SwiftUI help text a test can read, so the hint of a blocked operation is
+/// carried here.
+struct ToolTipCarrier: NSViewRepresentable {
+    let text: String
+
+    func makeNSView(context: Context) -> ToolTipCarrierView { ToolTipCarrierView() }
+
+    func updateNSView(_ view: ToolTipCarrierView, context: Context) {
+        view.toolTip = text
+    }
+}
+
+final class ToolTipCarrierView: NSView {
+    /// The control above takes every press; the carrier only answers the pointer's rest.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+private extension View {
+    /// The reason an operation is unavailable, for the pointer's tooltip and the accessibility description.
+    @ViewBuilder
+    func providerHint(_ hint: String?) -> some View {
+        if let hint {
+            accessibilityHint(hint).background { ToolTipCarrier(text: hint) }
+        } else {
+            self
+        }
     }
 }
 
@@ -198,6 +239,7 @@ public struct CaptureOperationControls: View {
         // Both actions look alike until the user picks one.
         .buttonStyle(CaptureToolbarButtonStyle(kind: .field, isCurrent: isCurrent))
         .disabled(isBlocked)
+        .providerHint(state.providerHint(for: .extract))
     }
 }
 
@@ -246,6 +288,7 @@ private struct TranslateControl: View {
         }
         .buttonStyle(CaptureToolbarButtonStyle(kind: .part, isCurrent: isCurrent))
         .disabled(isBlocked)
+        .providerHint(state.providerHint(for: .translate))
     }
 
     private var languageButton: some View {

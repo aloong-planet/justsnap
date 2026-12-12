@@ -19,14 +19,14 @@ Website: <https://justsnap.aloongplanet.com/>
 ## Requirements
 
 - macOS 14.4 or later on Apple silicon.
-- An API key for OpenAI, Gemini or DeepSeek.
 - The Screen Recording permission.
+- An API key for OpenAI, Gemini or DeepSeek, for Extract Text, Translate and Paste. Capture, annotation, Copy and Save work without one.
 
 ## Install
 
 Download `JustSnap-<version>-mac-arm64.dmg` from the [latest release](https://github.com/aloong-planet/justsnap/releases/latest), open it and drag JustSnap to Applications. The app is notarized by Apple. It lives in the menu bar and does not appear in the Dock or `⌘Tab`.
 
-On first launch, a setup window walks you through the Screen Recording permission and a Provider with its API key and model, and explains what is sent and what is stored. Granting Screen Recording asks you to restart JustSnap.
+On first launch, a setup window walks you through the Screen Recording permission and a Provider with its API key and model, and explains what is sent and what is stored. Only the permission is needed to start capturing; Extract Text, Translate and Paste wait until a Provider and model are set. Granting Screen Recording asks you to restart JustSnap.
 
 ## Privacy
 

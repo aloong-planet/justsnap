@@ -285,8 +285,8 @@ struct CaptureResultBoxPresentationTests {
         #expect(events == ["change fr", "start translate"])
     }
 
-    @Test("Extract in the menu acts as the toolbar's Extract and waits while it is blocked")
-    func extractRowActsLikeTheToolbarButton() {
+    @Test("Extract in the menu acts as the toolbar's Extract and waits while it is blocked, for an unsaved result or without a Provider", arguments: ToolbarBlock.allCases)
+    func extractRowActsLikeTheToolbarButton(block: ToolbarBlock) {
         var started: [WorkspaceOperationKind] = []
         let toolbar = CaptureToolbarState(targetLanguageCode: "ja")
         let operations = CaptureResultBoxOperations(
@@ -296,7 +296,7 @@ struct CaptureResultBoxPresentationTests {
         operations.chooseExtract()
         #expect(started == [.extract])
 
-        toolbar.unavailableOperations = [.extract]
+        block.apply(to: toolbar)
         operations.chooseExtract()
         #expect(started == [.extract])
     }

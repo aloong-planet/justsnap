@@ -173,8 +173,8 @@ public struct OnboardingView: View {
                 .frame(width: 18, height: 18)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(gateTitle).font(.system(size: 11, weight: .semibold))
-                Text(gateDetail + " " + JustSnapStrings.onboardingLaterNote)
+                Text(gate.title).font(.system(size: 11, weight: .semibold))
+                Text(gate.detail + " " + JustSnapStrings.onboardingLaterNote)
                     .font(.system(size: 10))
                     .foregroundStyle(JustSnapTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -190,28 +190,7 @@ public struct OnboardingView: View {
             .stroke((snapshot.canStart ? JustSnapTheme.success : JustSnapTheme.warning).opacity(0.28)))
     }
 
-    private var gateTitle: String {
-        if snapshot.canStart { return JustSnapStrings.onboardingReadyTitle }
-        if snapshot.permission == .ready { return JustSnapStrings.providerBlocker }
-        if providerIsReady { return JustSnapStrings.permissionBlocker }
-        return JustSnapStrings.onboardingBothMissingTitle
-    }
-
-    private var gateDetail: String {
-        if snapshot.canStart { return JustSnapStrings.onboardingReadyDetail }
-        if snapshot.permission == .ready { return JustSnapStrings.onboardingProviderDescription }
-        if providerIsReady { return permissionDetail }
-        return JustSnapStrings.onboardingBothMissingDetail
-    }
-
-    private var permissionDetail: String {
-        switch snapshot.permission {
-        case .notRequested: JustSnapStrings.permissionRecoveryInitial
-        case .unavailable: JustSnapStrings.permissionRecoveryDenied
-        case .restartRequired: JustSnapStrings.permissionRecoveryRestart
-        case .ready: JustSnapStrings.permissionReady
-        }
-    }
+    private var gate: OnboardingGate { OnboardingGate(snapshot: snapshot) }
 
     private var permissionStatus: String {
         switch snapshot.permission {

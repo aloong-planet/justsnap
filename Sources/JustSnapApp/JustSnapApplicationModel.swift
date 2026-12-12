@@ -24,7 +24,10 @@ final class JustSnapApplicationModel: ObservableObject {
     @Published var selectedTargetLanguageCode = "zh-Hans"
 
     private(set) var permission: ScreenCapturePermissionReadiness = .notRequested
-    private(set) var providerReadiness: ProviderReadiness = .missing
+    private(set) var providerReadiness: ProviderReadiness = .missing {
+        // Extract and Translate follow the Provider and model as they change (v1-core::REQ-013/AC-07).
+        didSet { refreshOperationAvailability() }
+    }
     private(set) var providerConfigurations: [ProviderID: ProviderConfiguration] = [:]
     private(set) var currentProvider: ProviderID?
     private(set) var providerSnapshot = ProviderSetupSnapshot(
@@ -357,7 +360,6 @@ final class JustSnapApplicationModel: ObservableObject {
             recentItems: historyRecords.prefix(5).map {
                 MenuRecentItem(record: $0)
             },
-            permission: permission,
             provider: providerReadiness,
             updateState: updateState,
             captureShortcut: GlobalShortcutDisplayFormatter.string(
@@ -1208,7 +1210,9 @@ final class JustSnapApplicationModel: ObservableObject {
                 },
                 perform: { [self] lease in
                     guard !pasteController.holdsWork else { return false }
-                    guard permission == .ready, case .ready = providerReadiness else {
+                    // Capture needs the permission only; a missing Provider or model costs Extract and Translate
+                    // (v1-core::REQ-005, v1-core::REQ-013/AC-07).
+                    guard permission == .ready else {
                         onShowOnboarding?()
                         return false
                     }
@@ -1404,6 +1408,7 @@ final class JustSnapApplicationModel: ObservableObject {
     ) {
         guard let generation = activeCaptureGeneration else { return }
         captureToolbarState.targetLanguageCode = selectedTargetLanguageCode
+        refreshOperationAvailability()
         // Extract and Translate send the capture without annotations (ADR-0022).
         let startOperation: (WorkspaceOperationKind) -> Void = { [weak self] operation in
             self?.runCaptureAction(generation: generation, image: .original) { png in
@@ -1578,11 +1583,12 @@ final class JustSnapApplicationModel: ObservableObject {
         return operation == .translate && workspaceTargetLanguageCode != selectedTargetLanguageCode
     }
 
-    /// The title menu's languages are not available while a request runs, nor while an unsaved result would
-    /// make the choice start a new request (v1-core::REQ-011/AC-04, v1-core::REQ-011/AC-07).
+    /// The title menu's languages are not available while a request runs, nor while an unsaved result or a
+    /// missing Provider or model would make the choice start a new request (v1-core::REQ-011/AC-04,
+    /// v1-core::REQ-011/AC-07, v1-core::REQ-013/AC-07).
     private func canChooseResultLanguage(_ code: String) -> Bool {
         guard workspaceSession != nil, runningResultOperation == nil, !captureActionInProgress else { return false }
-        guard hasUnsavedWorkspaceResult else { return true }
+        guard hasUnsavedWorkspaceResult || providerSelection == nil else { return true }
         return resultSlot(.translate).attempt != .neverStarted && workspaceTargetLanguageCode == code
     }
 
@@ -1655,14 +1661,21 @@ final class JustSnapApplicationModel: ObservableObject {
         refreshResultSurfaces()
     }
 
+    /// Which operations a press cannot start now: those that would start a request while a result is unsaved
+    /// (v1-core::REQ-011/AC-07), and those that would start one with no usable Provider and model
+    /// (v1-core::REQ-013/AC-07). An operation that only shows the result it already has stays available.
+    private func refreshOperationAvailability() {
+        let wouldStart = Set(WorkspaceOperationKind.allCases.filter(wouldStartRequest))
+        captureToolbarState.unavailableOperations = hasUnsavedWorkspaceResult ? wouldStart : []
+        captureToolbarState.providerRequiredOperations = providerSelection == nil ? wouldStart : []
+    }
+
     /// Brings the toolbar and the result box in line with the session. The toolbar moves aside only when
     /// the box opens or closes, not when the box is dragged (v1-core::REQ-013/AC-06).
     private func refreshResultSurfaces() {
         captureToolbarState.currentOperation = shownResultOperation
         captureToolbarState.isRequestRunning = runningResultOperation != nil
-        captureToolbarState.unavailableOperations = hasUnsavedWorkspaceResult
-            ? Set(WorkspaceOperationKind.allCases.filter(wouldStartRequest))
-            : []
+        refreshOperationAvailability()
         guard let frame = confirmedSelectionFrame, let screen = confirmedSelectionScreen else { return }
         guard let operation = shownResultOperation else {
             guard resultBoxController.frame != nil else { return }
@@ -1789,7 +1802,7 @@ final class JustSnapApplicationModel: ObservableObject {
         confirmedSelectionScreen = nil
         captureToolbarState.currentOperation = nil
         captureToolbarState.isRequestRunning = false
-        captureToolbarState.unavailableOperations = []
+        refreshOperationAvailability()
         resultBoxController.state.operations = nil
         resultBoxController.reset()
     }

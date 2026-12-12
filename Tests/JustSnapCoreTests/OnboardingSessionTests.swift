@@ -1,63 +1,51 @@
+import JustSnapCapture
 import Testing
 @testable import JustSnapCore
 
 @Suite("Onboarding readiness")
 struct OnboardingSessionTests {
-    @Test("permission is the first blocker and Later is always available")
-    func permissionIsFirstBlocker() {
-        let snapshot = OnboardingSession(
-            permission: .notRequested,
-            provider: .missing
-        ).snapshot
+    private static let readyProvider = ProviderReadiness.ready(
+        provider: .deepSeek,
+        modelID: "deepseek-v4-flash-vision-exp"
+    )
 
-        #expect(snapshot.blocker == .screenCapturePermission)
-        #expect(!snapshot.canStart)
-        #expect(snapshot.canFinishLater)
-    }
-
-    @Test("a configured provider becomes the blocker after permission is ready")
-    func providerBecomesBlocker() {
-        let snapshot = OnboardingSession(
-            permission: .ready,
-            provider: .pendingModel(.gemini)
-        ).snapshot
-
-        #expect(snapshot.blocker == .providerModel)
-        #expect(!snapshot.canStart)
-        #expect(snapshot.canFinishLater)
-    }
-
-    @Test("both required items enable Start")
-    func allRequirementsEnableStart() {
-        let snapshot = OnboardingSession(
-            permission: .ready,
-            provider: .ready(provider: .deepSeek, modelID: "deepseek-v4-flash-vision-exp")
-        ).snapshot
+    // v1-core §2: only Screen Recording permission blocks Start Using; the Provider and Selected Model are not
+    // a condition, whatever state they are in.
+    @Test(
+        "a ready permission enables Start whatever the Provider state is",
+        arguments: [
+            ProviderReadiness.missing,
+            .pendingModel(.gemini),
+            readyProvider,
+        ]
+    )
+    func readyPermissionEnablesStart(provider: ProviderReadiness) {
+        let snapshot = OnboardingSession(permission: .ready, provider: provider).snapshot
 
         #expect(snapshot.blocker == nil)
         #expect(snapshot.canStart)
         #expect(snapshot.canFinishLater)
     }
 
-    @Test("menu capture routes missing provider before permission recovery")
-    func menuCaptureRoutesProviderFirst() {
-        #expect(
-            MenuCaptureRouter.route(
-                permission: .notRequested,
-                provider: .missing
-            ) == .configureProvider
-        )
-        #expect(
-            MenuCaptureRouter.route(
-                permission: .unavailable,
-                provider: .ready(provider: .openAI, modelID: "gpt-4.1")
-            ) == .recoverPermission
-        )
-        #expect(
-            MenuCaptureRouter.route(
-                permission: .ready,
-                provider: .ready(provider: .openAI, modelID: "gpt-4.1")
-            ) == .capture
-        )
+    // v1-core §2: a permission that is not ready blocks Start Using, also when the Provider is ready, and Later
+    // stays available.
+    @Test(
+        "a permission that is not ready blocks Start and Later is always available",
+        arguments: [
+            (ScreenCapturePermissionReadiness.notRequested, ProviderReadiness.missing),
+            (.unavailable, readyProvider),
+            (.restartRequired, .pendingModel(.openAI)),
+            (.notRequested, readyProvider),
+        ]
+    )
+    func missingPermissionBlocksStart(
+        permission: ScreenCapturePermissionReadiness,
+        provider: ProviderReadiness
+    ) {
+        let snapshot = OnboardingSession(permission: permission, provider: provider).snapshot
+
+        #expect(snapshot.blocker == .screenCapturePermission)
+        #expect(!snapshot.canStart)
+        #expect(snapshot.canFinishLater)
     }
 }

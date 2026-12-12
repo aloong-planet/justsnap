@@ -128,26 +128,4 @@ struct Ticket12MenuBarInteractionTests {
         #expect(chineseController.contextMenu.items.count == 1)
         #expect(chineseItem.title == "\u{9000}\u{51FA}\u{968F}\u{8BD1}")
     }
-
-    @Test("every capture route enters application readiness handling immediately")
-    func captureRouteActions() {
-        var events: [String] = []
-        let capture = { events.append("capture") }
-
-        MenuCaptureActionHandler.perform(
-            route: .configureProvider,
-            performCapture: capture
-        )
-        MenuCaptureActionHandler.perform(
-            route: .recoverPermission,
-            performCapture: capture
-        )
-        MenuCaptureActionHandler.perform(
-            route: .capture,
-            performCapture: capture
-        )
-
-        #expect(events == ["capture", "capture", "capture"])
-    }
-
 }
