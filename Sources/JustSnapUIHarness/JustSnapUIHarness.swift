@@ -69,6 +69,12 @@ private struct HarnessRoot: View {
                 }
             }
             .frame(width: 780, height: 320)
+            .onAppear {
+                // With --no-provider the toolbar shows what it shows while no Provider and model are usable.
+                if CommandLine.arguments.contains("--no-provider") {
+                    toolbarState.providerRequiredOperations = [.extract, .translate]
+                }
+            }
         case .result:
             CaptureResultBoxView(
                 state: resultBoxState,
@@ -77,9 +83,10 @@ private struct HarnessRoot: View {
             .frame(width: CaptureResultBoxMetrics.width, height: CaptureResultBoxMetrics.maximumHeight)
         case .onboarding:
             OnboardingView(
+                // --no-permission: Screen Recording not requested yet; --no-provider: no Provider configured.
                 snapshot: OnboardingSession(
-                    permission: .ready,
-                    provider: .pendingModel(.deepSeek)
+                    permission: CommandLine.arguments.contains("--no-permission") ? .notRequested : .ready,
+                    provider: CommandLine.arguments.contains("--no-provider") ? .missing : .pendingModel(.deepSeek)
                 ).snapshot,
                 onConfigurePermission: {},
                 onConfigureProvider: {},
