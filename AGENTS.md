@@ -46,7 +46,7 @@ The decisions in this section and their reasons are in ADR-0003.
 
 - The user has authorized this: after every code change to this project is done and its checks, the package build and the signing checks pass, update and launch the locally built app without waiting for another install instruction. Since development builds have their own identity (ADR-0023), that app is the development build, `/Applications/JustSnap Dev.app`.
 - Never install over, quit, replace or modify `/Applications/JustSnap.app`: it is the user's release install.
-- After installing the development app and before launching it, run `defaults write com.loong.justsnap.dev loginItemEnabled -bool false`, so it never starts at login beside the release app; with the preference off, the app removes its login item at launch.
-- Install over the existing development app without backing up the old one; do not delete or reset its history, settings, screenshots, Keychain credentials or system permissions, and do not clean up existing backups.
+- Install over the existing development app without backing up the old one; do not delete or reset its history, settings (except the launch-at-login preference the next item turns off), screenshots, Keychain credentials or system permissions, and do not clean up existing backups.
+- After installing the development app and before launching it, run `defaults write com.loong.justsnap.dev loginItemEnabled -bool false`, so it does not start at login beside the release app; with the preference off, the app removes its login item at launch. If the command fails, do not launch the app, and say so.
 - If any of those checks, the package build or the install fails, stop installing and say so; if a normal quit meets an unsaved-content confirmation, do not force-kill the process or automatically discard the content.
 - A local install is not authorization to commit, push, merge or release, and does not replace hands-on acceptance on a real machine.
