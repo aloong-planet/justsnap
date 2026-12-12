@@ -235,11 +235,12 @@ final class ClipboardPasteController {
         return operation == .translate && sessionTargetLanguageCode != environment.targetLanguageCode()
     }
 
-    /// The title menu's languages are not available while a request runs, nor while an unsaved result would
-    /// make the choice start a new request (v1-core::REQ-011/AC-04, v1-core::REQ-011/AC-07).
+    /// The title menu's languages are not available while a request runs, nor while an unsaved result or a
+    /// missing Provider or model would make the choice start a new request (v1-core::REQ-011/AC-04,
+    /// v1-core::REQ-011/AC-07, v1-core::REQ-013/AC-07).
     private func canChooseLanguage(_ code: String) -> Bool {
         guard session != nil, runningOperation == nil, !isPreparingImage else { return false }
-        guard hasUnsavedResult else { return true }
+        guard hasUnsavedResult || environment.selection() == nil else { return true }
         return slot(.translate).attempt != .neverStarted && sessionTargetLanguageCode == code
     }
 

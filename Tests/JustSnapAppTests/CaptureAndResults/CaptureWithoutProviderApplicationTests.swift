@@ -8,7 +8,8 @@ import JustSnapUI
 // Capture admission needs the Screen Recording permission and nothing about the Provider (v1-core::REQ-005,
 // v1-core Failure Modes items 1 and 2), and without a usable Provider and model the toolbar refuses the presses
 // that would start a request (v1-core::REQ-013/AC-07). Not covered here: the tooltip and the accessibility
-// description the toolbar's blocked controls carry, which the UI suite reads from the toolbar alone.
+// hint the toolbar's blocked controls carry. The UI suite reads the tooltip text and where it sits; no test reads
+// the accessibility hint, because there is no accessibility client in tests.
 extension ProviderApplicationTests {
     /// How far the Provider is from usable when the capture starts.
     enum ProviderSetup: CaseIterable {
@@ -39,6 +40,22 @@ extension ProviderApplicationTests {
             let png = try #require(fixture.clipboard.written.last)
             #expect(try pngPixelSize(png) == pixelSize(width: 200, height: 100, on: screen))
             #expect(onboardingRequests == 0)
+        }
+    }
+
+    /// The menu panel's Capture button enters the same workflow as the shortcut (v1-core section 3).
+    @Test(arguments: [ProviderSetup.notConfigured, .keyWithoutModel])
+    func theMenuPanelsCaptureButtonOpensTheOverlayWithoutAProvider(setup: ProviderSetup) async throws {
+        try await withProviderSetup(setup, permissionGranted: true) { _, model in
+            var onboardingRequests = 0
+            model.onShowOnboarding = { onboardingRequests += 1 }
+
+            model.menuView().callbacks.onCapture()
+            let overlay = try await frozenMainOverlay()
+            #expect(onboardingRequests == 0)
+
+            try pressEscape(overlay)
+            try await eventually { !captureOverlayIsVisible() }
         }
     }
 

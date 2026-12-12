@@ -505,6 +505,32 @@ extension ProviderApplicationTests {
         }
     }
 
+    // v1-core::REQ-011/AC-08 with v1-core::REQ-013/AC-07: once the model is cleared, a language whose choice would
+    // start a request cannot be chosen in the paste box either.
+    @Test
+    func aLanguageCannotBeChosenOnceTheModelIsCleared() async throws {
+        try await withResultFixture { fixture, model in
+            model.changeTargetLanguage("ja")
+            putWebKitCopiedImage(try pastedImage(width: 8, height: 8), on: fixture.pasteboard)
+            await fixture.http.rejectImages(status: 400, body: deepSeekTextOnlyModelError)
+            model.pasteFromClipboard()
+            try await eventually {
+                resultBoxPresentation()?.body == .failure("The current model does not support image input.")
+            }
+            try await eventually { model.providerReadiness == .pendingModel(.deepSeek) }
+            let operations = try #require(resultBoxOperations())
+            try await eventually { !operations.toolbarState.isRequestRunning }
+            #expect(!operations.canChooseLanguage("ja"))
+            #expect(!operations.canChooseLanguage("fr"))
+
+            operations.chooseLanguage("fr")
+            await settleMainActor()
+
+            #expect(model.selectedTargetLanguageCode == "ja")
+            #expect(await fixture.http.imageRequests.count == 1)
+        }
+    }
+
     // v1-core::REQ-011/AC-07: with an unsaved translation, only the language it is in can be chosen.
     @Test
     func withAnUnsavedTranslationOnlyItsLanguageCanBeChosen() async throws {

@@ -10,12 +10,10 @@ import JustSnapUI
 // request that never answers is not run: the box's limit is that request's timeout, which a test reads, so a real
 // hang needs a server that stalls.
 extension ProviderApplicationTests {
-    /// v1-core failure modes 10, 56 and 1, with DeepSeek's reply for a model that takes only text.
+    /// v1-core failure modes 10 and 56, with DeepSeek's reply for a model that takes only text.
     @Test
     func aModelThatRejectsImagesIsClearedAndNothingMoreIsSent() async throws {
         try await withResultFixture { fixture, model in
-            var onboardingRequests = 0
-            model.onShowOnboarding = { onboardingRequests += 1 }
             await fixture.http.rejectImages(status: 400, body: deepSeekTextOnlyModelError)
             let (overlay, toolbar) = try await completeSelection(fixture)
             try await clickExtract(toolbar)
@@ -42,11 +40,13 @@ extension ProviderApplicationTests {
             #expect(resultBoxPresentation()?.body == modelUnavailableInBox)
             #expect(await fixture.http.imageRequests.count == 1)
 
-            try await captureAgainWithoutAModel(fixture, model, leaving: overlay)
-            #expect(onboardingRequests == 0)
+            // The Provider settings are read-only while the capture lasts (v1-core Failure Modes item 31).
+            try pressEscape(overlay)
+            try await eventually { !captureOverlayIsVisible() }
+            try await eventually { model.providerSnapshot.activity == nil }
 
-            // Choosing it again does not blame the key, and does not select it. A selection while the capture's
-            // activity lasts is ignored, so this one repeats.
+            // Choosing it again does not blame the key, and does not select it. The selection runs in a task,
+            // so the call repeats until its outcome shows.
             try await eventually {
                 model.providerSettingsConfiguration().onSelectModel("fixture-vision")
                 await Task.yield()
@@ -66,17 +66,15 @@ extension ProviderApplicationTests {
         }
     }
 
-    /// v1-core failure modes 11, 56, 1: a model that has left the list.
+    /// v1-core failure modes 11 and 56: a model that has left the list.
     @Test
     func aModelGoneFromTheListIsClearedAndNothingMoreIsSent() async throws {
         try await withResultFixture { fixture, model in
-            var onboardingRequests = 0
-            model.onShowOnboarding = { onboardingRequests += 1 }
             await fixture.http.rejectImages(status: 400, body: deepSeekMissingModelError)
             await fixture.http.listModels(["fixture-other"])
             let listRequests = await fixture.http.requests.count
             await fixture.http.pause()
-            let (overlay, toolbar) = try await completeSelection(fixture)
+            let (_, toolbar) = try await completeSelection(fixture)
             try await clickExtract(toolbar)
             try await eventually { await fixture.http.requests.count == listRequests + 1 }
             // The box follows the session every 50 ms, so a failure sent too early needs this long to show.
@@ -111,10 +109,6 @@ extension ProviderApplicationTests {
             #expect(resultBoxPresentation()?.body == modelUnavailableInBox)
             #expect(await fixture.http.imageRequests.count == 1)
             #expect(await fixture.http.requests.count == listRequests + 1)
-
-            try await captureAgainWithoutAModel(fixture, model, leaving: overlay)
-            #expect(onboardingRequests == 0)
-            #expect(await fixture.http.imageRequests.count == 1)
         }
     }
 
@@ -169,22 +163,6 @@ extension ProviderApplicationTests {
             #expect(resultBoxText() == "First result")
             #expect(await fixture.http.imageRequests.count == 3)
         }
-    }
-
-    /// v1-core::REQ-005 and v1-core Failure Modes item 1: with no model, the next capture still opens its
-    /// selection overlay; the caller checks that the onboarding stayed back.
-    @MainActor
-    private func captureAgainWithoutAModel(
-        _ fixture: ApplicationFixture, _ model: JustSnapApplicationModel, leaving previous: NSWindow
-    ) async throws {
-        try pressEscape(previous)
-        try await eventually { !captureOverlayIsVisible() }
-        try await eventually { model.providerSnapshot.activity == nil }
-        try fixture.shortcuts.fire()
-        let overlay = try await frozenMainOverlay()
-        try pressEscape(overlay)
-        try await eventually { !captureOverlayIsVisible() }
-        try await eventually { model.providerSnapshot.activity == nil }
     }
 
     /// v1-core failure mode 11: a refresh that fails keeps the cache, and this attempt still fails.
