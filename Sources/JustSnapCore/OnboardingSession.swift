@@ -6,9 +6,10 @@ public enum ProviderReadiness: Equatable, Sendable {
     case ready(provider: ProviderID, modelID: String)
 }
 
+/// What keeps Start Using disabled. Only Screen Recording permission does; the Provider and Selected Model are
+/// what Extract and Translate need, not a condition for starting (v1-core §2).
 public enum OnboardingBlocker: Equatable, Sendable {
     case screenCapturePermission
-    case providerModel
 }
 
 public struct OnboardingSnapshot: Equatable, Sendable {
@@ -46,14 +47,7 @@ public struct OnboardingSession: Equatable, Sendable {
     }
 
     public var snapshot: OnboardingSnapshot {
-        let blocker: OnboardingBlocker?
-        if permission != .ready {
-            blocker = .screenCapturePermission
-        } else if case .ready = provider {
-            blocker = nil
-        } else {
-            blocker = .providerModel
-        }
+        let blocker: OnboardingBlocker? = permission == .ready ? nil : .screenCapturePermission
         return OnboardingSnapshot(
             permission: permission,
             provider: provider,
@@ -61,26 +55,5 @@ public struct OnboardingSession: Equatable, Sendable {
             canStart: blocker == nil,
             canFinishLater: true
         )
-    }
-}
-
-public enum MenuCaptureRoute: Equatable, Sendable {
-    case configureProvider
-    case recoverPermission
-    case capture
-}
-
-public enum MenuCaptureRouter {
-    public static func route(
-        permission: ScreenCapturePermissionReadiness,
-        provider: ProviderReadiness
-    ) -> MenuCaptureRoute {
-        guard case .ready = provider else {
-            return .configureProvider
-        }
-        guard permission == .ready else {
-            return .recoverPermission
-        }
-        return .capture
     }
 }

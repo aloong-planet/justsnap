@@ -229,12 +229,12 @@ struct CaptureToolbarIconButtonTests {
         }
     }
 
-    @Test("an operation that cannot start while a result is unsaved takes no press")
-    func unavailableOperationTakesNoPress() throws {
+    @Test("an operation that cannot start takes no press, whether a result is unsaved or no Provider is usable", arguments: ToolbarBlock.allCases)
+    func unavailableOperationTakesNoPress(block: ToolbarBlock) throws {
         let presses = PressLog()
         let state = CaptureToolbarState(targetLanguageCode: "en")
         state.currentOperation = .translate
-        state.unavailableOperations = [.extract]
+        block.apply(to: state)
         let window = try toolbarWindow(presses, state: state)
         defer { window.orderOut(nil) }
         let midY = try #require(window.contentView).bounds.midY
@@ -245,7 +245,7 @@ struct CaptureToolbarIconButtonTests {
         #expect(presses.names == ["copy"])
     }
 
-    @Test("a Translate that would have to wait takes no press, though its language part still does")
+    @Test("a Translate that would have to wait, or that no Provider could run, takes no press, though its language part still does")
     func blockedTranslateTakesNoPress() throws {
         let unsaved = CaptureToolbarState(targetLanguageCode: "en")
         unsaved.currentOperation = .extract
@@ -253,7 +253,9 @@ struct CaptureToolbarIconButtonTests {
         let running = CaptureToolbarState(targetLanguageCode: "en")
         running.currentOperation = .extract
         running.isRequestRunning = true
-        for state in [unsaved, running] {
+        let noProvider = CaptureToolbarState(targetLanguageCode: "en")
+        ToolbarBlock.noProvider.apply(to: noProvider)
+        for state in [unsaved, running, noProvider] {
             let presses = PressLog()
             let window = try toolbarWindow(presses, state: state)
             defer { window.orderOut(nil) }
@@ -270,7 +272,7 @@ struct CaptureToolbarIconButtonTests {
         }
     }
 
-    @Test("Extract, Copy and Save look unavailable during another operation's request, and Extract while it would have to wait")
+    @Test("Extract, Copy and Save look unavailable during another operation's request, and Extract while it would have to wait or no Provider could run it")
     func blockedControlsLookUnavailable() throws {
         func strengths(_ state: CaptureToolbarState) throws -> (extract: CGFloat, copy: CGFloat, save: CGFloat) {
             let window = try toolbarWindow(PressLog(), state: state)
@@ -292,12 +294,83 @@ struct CaptureToolbarIconButtonTests {
         let unsaved = CaptureToolbarState(targetLanguageCode: "en")
         unsaved.unavailableOperations = [.extract]
         let whileUnsaved = try strengths(unsaved)
+        let noProvider = CaptureToolbarState(targetLanguageCode: "en")
+        ToolbarBlock.noProvider.apply(to: noProvider)
+        let withoutProvider = try strengths(noProvider)
 
         #expect(available.extract - duringRequest.extract > 0.2, "\(available.extract), \(duringRequest.extract)")
         #expect(available.copy - duringRequest.copy > 0.2, "\(available.copy), \(duringRequest.copy)")
         #expect(available.save - duringRequest.save > 0.2, "\(available.save), \(duringRequest.save)")
         #expect(available.extract - whileUnsaved.extract > 0.2, "\(available.extract), \(whileUnsaved.extract)")
         #expect(abs(available.copy - whileUnsaved.copy) < 0.05, "Copy stays available while a result is unsaved")
+        #expect(available.extract - withoutProvider.extract > 0.2, "\(available.extract), \(withoutProvider.extract)")
+        #expect(abs(available.copy - withoutProvider.copy) < 0.05, "Copy stays available without a Provider")
+        #expect(abs(available.save - withoutProvider.save) < 0.05, "Save stays available without a Provider")
+    }
+
+    // The hint is carried by an AppKit tooltip view behind each blocked control, because a SwiftUI help text
+    // leaves nothing a test can read. That the pointer shows it is checked on the installed build; so is that
+    // the accessibility description reads the same, which no test can read without an accessibility client.
+    @Test("without a usable Provider, Extract and the Translate part carry the hint over exactly their own boxes, in both languages", arguments: [
+        (EffectiveApplicationLanguage.english, "Available after you configure a Provider and select a model"),
+        (.simplifiedChinese, "配置模型服务商并选择模型后可用"),
+    ])
+    func blockedOperationsCarryTheProviderHint(language: EffectiveApplicationLanguage, hint: String) throws {
+        try LocalizationTestCoordinator.withExclusiveAccess {
+            JustSnapLocalization.configure(effectiveLanguage: language)
+            let state = CaptureToolbarState(targetLanguageCode: "en")
+            ToolbarBlock.noProvider.apply(to: state)
+            let window = try toolbarWindow(PressLog(), state: state)
+            defer { window.orderOut(nil) }
+            let view = try #require(window.contentView)
+            let midY = view.bounds.midY
+            let right = translateControlRightEdge(window)
+
+            let carriers = allSubviews(view).compactMap { $0 as? ToolTipCarrierView }
+            #expect(carriers.map(\.toolTip) == [hint, hint])
+            let boxes = carriers.map { $0.convert($0.bounds, to: nil) }
+            // Extract's padding, the Translate part's label; not the language part, Copy or Save.
+            #expect(boxes.filter { $0.contains(NSPoint(x: 8, y: midY)) }.count == 1)
+            #expect(boxes.filter { $0.contains(NSPoint(x: right - 70, y: midY)) }.count == 1)
+            for point in [NSPoint(x: right - 8, y: midY), boxCenter(window, fromEnd: 2), boxCenter(window, fromEnd: 1)] {
+                #expect(!boxes.contains { $0.contains(point) }, "\(point)")
+            }
+        }
+    }
+
+    @Test("an operation that only has to wait carries no Provider hint")
+    func waitingOperationCarriesNoProviderHint() throws {
+        let state = CaptureToolbarState(targetLanguageCode: "en")
+        state.currentOperation = .translate
+        state.unavailableOperations = [.extract]
+        let window = try toolbarWindow(PressLog(), state: state)
+        defer { window.orderOut(nil) }
+        let view = try #require(window.contentView)
+
+        #expect(allSubviews(view).compactMap { $0 as? ToolTipCarrierView }.isEmpty)
+    }
+
+    @Test("Extract and Translate take presses and lose the hint as soon as the Provider becomes usable")
+    func operationsFollowTheProvider() throws {
+        let presses = PressLog()
+        let state = CaptureToolbarState(targetLanguageCode: "en")
+        ToolbarBlock.noProvider.apply(to: state)
+        let window = try toolbarWindow(presses, state: state)
+        defer { window.orderOut(nil) }
+        let view = try #require(window.contentView)
+        let midY = view.bounds.midY
+        let right = translateControlRightEdge(window)
+
+        try press(window, at: NSPoint(x: 8, y: midY))
+        try press(window, at: NSPoint(x: right - 70, y: midY))
+        #expect(presses.names.isEmpty)
+        #expect(allSubviews(view).compactMap { $0 as? ToolTipCarrierView }.count == 2)
+
+        state.providerRequiredOperations = []
+        try waitUntil { allSubviews(view).compactMap { $0 as? ToolTipCarrierView }.isEmpty }
+        try press(window, at: NSPoint(x: 8, y: midY))
+        try press(window, at: NSPoint(x: right - 70, y: midY))
+        #expect(presses.names == ["extract", "translate"])
     }
 
     @Test("the operation whose result box is showing looks selected, and only then")

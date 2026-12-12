@@ -5,6 +5,7 @@ enum JustSnapStrings {
     static var extract: String { localized("operation.extract") }
     /// The capture toolbar's shorter label for the same operation.
     static var captureExtract: String { localized("capture.extract") }
+    static var captureProviderRequiredHint: String { localized("capture.providerRequired.hint") }
     static var translate: String { localized("operation.translate") }
     static var operationSelector: String { localized("operation.selector") }
     static var cancel: String { localized("action.cancel") }
@@ -60,8 +61,9 @@ enum JustSnapStrings {
     static var onboardingPrivacyNote: String { localized("onboarding.privacy.note") }
     static var onboardingReadyTitle: String { localized("onboarding.gate.ready.title") }
     static var onboardingReadyDetail: String { localized("onboarding.gate.ready.detail") }
-    static var onboardingBothMissingTitle: String { localized("onboarding.gate.missing.title") }
-    static var onboardingBothMissingDetail: String { localized("onboarding.gate.missing.detail") }
+    static var onboardingCaptureReadyTitle: String { localized("onboarding.gate.captureReady.title") }
+    static var onboardingCaptureReadyDetail: String { localized("onboarding.gate.captureReady.detail") }
+    static var onboardingProviderLater: String { localized("onboarding.gate.providerLater") }
     static var onboardingLaterNote: String { localized("onboarding.gate.later") }
     static var permissionTitle: String { localized("onboarding.permission.title") }
     static var providerTitle: String { localized("onboarding.provider.title") }
@@ -127,7 +129,6 @@ enum JustSnapStrings {
     static var permissionRecoveryLaterNote: String { localized("permissionRecovery.laterNote") }
     static var permissionRecoveryRestartNote: String { localized("permissionRecovery.restartNote") }
     static var permissionBlocker: String { localized("onboarding.blocker.permission") }
-    static var providerBlocker: String { localized("onboarding.blocker.provider") }
     static var menuCapture: String { localized("menu.capture") }
     static var menuPaste: String { localized("menu.paste") }
     static var menuRecent: String { localized("menu.recent") }

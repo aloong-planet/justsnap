@@ -10,12 +10,10 @@ import JustSnapUI
 // request that never answers is not run: the box's limit is that request's timeout, which a test reads, so a real
 // hang needs a server that stalls.
 extension ProviderApplicationTests {
-    /// v1-core failure modes 10, 56 and 1, with DeepSeek's reply for a model that takes only text.
+    /// v1-core failure modes 10 and 56, with DeepSeek's reply for a model that takes only text.
     @Test
     func aModelThatRejectsImagesIsClearedAndNothingMoreIsSent() async throws {
         try await withResultFixture { fixture, model in
-            var onboardingRequests = 0
-            model.onShowOnboarding = { onboardingRequests += 1 }
             await fixture.http.rejectImages(status: 400, body: deepSeekTextOnlyModelError)
             let (overlay, toolbar) = try await completeSelection(fixture)
             try await clickExtract(toolbar)
@@ -35,22 +33,20 @@ extension ProviderApplicationTests {
             try await eventually { resultBoxPresentation()?.body == modelUnavailableInBox }
             #expect(await fixture.http.imageRequests.count == 1)
 
+            // Translate would start a new request, so with the model cleared it is disabled (v1-core::REQ-013/AC-07).
             let extractTitle = resultBoxPresentation()?.title
             try await clickTranslate(toolbar)
-            try await eventually { resultBoxPresentation()?.title != extractTitle }
+            #expect(resultBoxPresentation()?.title == extractTitle)
             #expect(resultBoxPresentation()?.body == modelUnavailableInBox)
             #expect(await fixture.http.imageRequests.count == 1)
 
+            // The Provider settings are read-only while the capture lasts (v1-core Failure Modes item 31).
             try pressEscape(overlay)
             try await eventually { !captureOverlayIsVisible() }
             try await eventually { model.providerSnapshot.activity == nil }
-            try fixture.shortcuts.fire()
-            try await eventually { onboardingRequests == 1 }
-            #expect(!captureOverlayIsVisible())
-            #expect(await fixture.http.imageRequests.count == 1)
 
-            // Choosing it again does not blame the key, and does not select it. The capture's activity ends just
-            // after onboarding is requested, and a selection during it is ignored, so this one repeats.
+            // Choosing it again does not blame the key, and does not select it. The selection runs in a task,
+            // so the call repeats until its outcome shows.
             try await eventually {
                 model.providerSettingsConfiguration().onSelectModel("fixture-vision")
                 await Task.yield()
@@ -70,17 +66,15 @@ extension ProviderApplicationTests {
         }
     }
 
-    /// v1-core failure modes 11, 56, 1: a model that has left the list.
+    /// v1-core failure modes 11 and 56: a model that has left the list.
     @Test
     func aModelGoneFromTheListIsClearedAndNothingMoreIsSent() async throws {
         try await withResultFixture { fixture, model in
-            var onboardingRequests = 0
-            model.onShowOnboarding = { onboardingRequests += 1 }
             await fixture.http.rejectImages(status: 400, body: deepSeekMissingModelError)
             await fixture.http.listModels(["fixture-other"])
             let listRequests = await fixture.http.requests.count
             await fixture.http.pause()
-            let (overlay, toolbar) = try await completeSelection(fixture)
+            let (_, toolbar) = try await completeSelection(fixture)
             try await clickExtract(toolbar)
             try await eventually { await fixture.http.requests.count == listRequests + 1 }
             // The box follows the session every 50 ms, so a failure sent too early needs this long to show.
@@ -108,20 +102,66 @@ extension ProviderApplicationTests {
             #expect(resultBoxPresentation()?.body == modelUnavailableInBox)
             #expect(await fixture.http.imageRequests.count == 1)
 
+            // Translate would start a new request, so with the model cleared it is disabled (v1-core::REQ-013/AC-07).
             let extractTitle = resultBoxPresentation()?.title
             try await clickTranslate(toolbar)
-            try await eventually { resultBoxPresentation()?.title != extractTitle }
+            #expect(resultBoxPresentation()?.title == extractTitle)
             #expect(resultBoxPresentation()?.body == modelUnavailableInBox)
             #expect(await fixture.http.imageRequests.count == 1)
             #expect(await fixture.http.requests.count == listRequests + 1)
+        }
+    }
 
-            try pressEscape(overlay)
-            try await eventually { !captureOverlayIsVisible() }
-            try await eventually { model.providerSnapshot.activity == nil }
-            try fixture.shortcuts.fire()
-            try await eventually { onboardingRequests == 1 }
-            #expect(!captureOverlayIsVisible())
-            #expect(await fixture.http.imageRequests.count == 1)
+    /// v1-core::REQ-013/AC-07: with the model cleared, an operation that has a result can still be shown, the
+    /// target language can still be chosen, and only a press that would start a request is refused.
+    @Test
+    func anOperationWithAResultStaysAvailableWhenTheModelIsCleared() async throws {
+        try await withResultFixture { fixture, model in
+            let (_, toolbar) = try await completeSelection(fixture)
+            try await clickExtract(toolbar)
+            try await eventually { await fixture.http.imageRequests.count == 1 }
+            try await fixture.http.finishImage(source: "First result")
+            try await waitForResultIdle(model)
+            try await clickTranslate(toolbar)
+            try await eventually { await fixture.http.imageRequests.count == 2 }
+            try await fixture.http.finishImage(source: "First result", translation: "Translated result")
+            try await waitForResultIdle(model)
+            let translateTitle = try #require(resultBoxPresentation()?.title)
+
+            // Retrying the translation finds the model gone, which clears it.
+            await fixture.http.rejectImages(status: 400, body: deepSeekMissingModelError)
+            await fixture.http.listModels(["fixture-other"])
+            await settleToolbarAction(toolbar)
+            try clickResultBoxButton(try #require(resultBox()), fromEnd: 1)
+            try await eventually { resultBoxPresentation()?.body == modelUnavailableInBox }
+            try await waitForResultIdle(model)
+            #expect(model.providerReadiness == .pendingModel(.deepSeek))
+            #expect(await fixture.http.imageRequests.count == 3)
+
+            // The box's title menu follows: the language the translation has is chosen again without a request,
+            // another language would start one, and Extract has its result to show.
+            let operations = try #require(resultBoxOperations())
+            let shown = try #require(resultBoxPresentation()?.titleMenu?.languageCode)
+            let other = try #require(operations.targetLanguages.map(\.code).first { $0 != shown })
+            #expect(operations.canChooseLanguage(shown))
+            #expect(!operations.canChooseLanguage(other))
+            #expect(operations.toolbarState.providerRequiredOperations.isEmpty)
+
+            // Extract has a result, so pressing it shows that result and starts nothing.
+            try await clickExtract(toolbar)
+            try await eventually { resultBoxPresentation()?.title != translateTitle }
+            #expect(resultBoxText() == "First result")
+            #expect(await fixture.http.imageRequests.count == 3)
+
+            // Another target language would make Translate start a new request: the language is still
+            // chosen, and the press is refused.
+            let extractTitle = resultBoxPresentation()?.title
+            try await chooseLanguage("fr", in: toolbar)
+            #expect(operations.toolbarState.providerRequiredOperations == [.translate])
+            try await clickTranslate(toolbar)
+            #expect(resultBoxPresentation()?.title == extractTitle)
+            #expect(resultBoxText() == "First result")
+            #expect(await fixture.http.imageRequests.count == 3)
         }
     }
 

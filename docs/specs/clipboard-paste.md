@@ -21,7 +21,7 @@ The menu bar panel offers Paste next to Capture, and a global paste shortcut doe
 
 ### clipboard-paste::REQ-002 When a paste may start
 
-- clipboard-paste::REQ-002/AC-01: A paste needs a usable Provider and Selected Model only; Screen Recording permission is not required. Without a usable Provider or Selected Model, the paste brings the first-run onboarding window to the front, as a capture does (v1-core §2), and does not read the clipboard.
+- clipboard-paste::REQ-002/AC-01: A paste needs a usable Provider and Selected Model only; Screen Recording permission is not required. Without a usable Provider or Selected Model, the paste brings the first-run onboarding window to the front and does not read the clipboard.
 - clipboard-paste::REQ-002/AC-02: While a Provider credential job is active, a paste does what a capture does in v1-core Failure Modes item 44: it brings the Management Center's Provider page and the job to the front and does not read the clipboard.
 - clipboard-paste::REQ-002/AC-03: While the capture interface is open, from the pending overlay until the capture is exited, a paste does nothing.
 - clipboard-paste::REQ-002/AC-04: While the paste result box has a running request or an unsaved result, a paste does nothing.

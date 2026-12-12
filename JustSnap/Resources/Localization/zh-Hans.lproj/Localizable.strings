@@ -22,6 +22,7 @@
 "capture.failed.title" = "无法截取屏幕";
 "capture.failed.body" = "所有显示器都未返回可用的冻结画面，你可以重试。";
 "capture.extract" = "提取";
+"capture.providerRequired.hint" = "配置模型服务商并选择模型后可用";
 "capture.copyImage" = "复制图片";
 "capture.saveImage" = "保存图片";
 "capture.annotation.rectangle" = "矩形";
@@ -78,14 +79,14 @@
 "onboarding.privacy.note" = "“存储与隐私”是重要说明，不影响开始使用。";
 "onboarding.gate.ready.title" = "准备完成，可以开始使用";
 "onboarding.gate.ready.detail" = "现在可以截图，并使用当前视觉模型提取文字或翻译。";
-"onboarding.gate.missing.title" = "完成前两项后才能开始使用";
-"onboarding.gate.missing.detail" = "请先授予屏幕录制权限，并配置至少一个在线模型服务商、选择当前模型。完成后才能截图、提取文字或翻译。";
+"onboarding.gate.captureReady.title" = "可以开始截图";
+"onboarding.gate.captureReady.detail" = "现在可以截图、标注、复制和保存。";
+"onboarding.gate.providerLater" = "配置模型服务商并选择模型后，还可以提取文字和翻译。";
 "onboarding.gate.later" = "你也可以暂时退出，稍后从菜单栏继续设置。";
 "onboarding.permission.title" = "屏幕录制权限";
 "onboarding.provider.title" = "在线模型服务商";
 "onboarding.privacy.title" = "存储与隐私";
 "onboarding.blocker.permission" = "完成屏幕录制权限设置后才能开始使用。";
-"onboarding.blocker.provider" = "配置模型服务商并选择模型后才能开始使用。";
 "action.configure" = "配置";
 "action.modify" = "修改配置";
 "action.finishLater" = "稍后完成";

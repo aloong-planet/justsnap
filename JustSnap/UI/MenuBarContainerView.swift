@@ -1,18 +1,5 @@
 import SwiftUI
 import JustSnapCore
-import JustSnapCapture
-
-enum MenuCaptureActionHandler {
-    static func perform(
-        route: MenuCaptureRoute,
-        performCapture: () -> Void
-    ) {
-        switch route {
-        case .configureProvider, .recoverPermission, .capture:
-            performCapture()
-        }
-    }
-}
 
 public struct MenuBarCallbacks {
     public let onCapture: () -> Void
@@ -47,7 +34,6 @@ public struct MenuBarCallbacks {
 
 public struct MenuBarContainerView: View {
     private let recentItems: [MenuRecentItem]
-    private let permission: ScreenCapturePermissionReadiness
     private let provider: ProviderReadiness
     private let updateState: UpdateLifecycleState
     private let captureShortcut: String
@@ -59,7 +45,6 @@ public struct MenuBarContainerView: View {
 
     public init(
         recentItems: [MenuRecentItem],
-        permission: ScreenCapturePermissionReadiness,
         provider: ProviderReadiness,
         updateState: UpdateLifecycleState = .idle,
         captureShortcut: String = "⌥⇧S",
@@ -69,7 +54,6 @@ public struct MenuBarContainerView: View {
         callbacks: MenuBarCallbacks
     ) {
         self.recentItems = recentItems
-        self.permission = permission
         self.provider = provider
         self.updateState = updateState
         self.captureShortcut = captureShortcut
@@ -88,7 +72,7 @@ public struct MenuBarContainerView: View {
             pasteShortcut: pasteShortcut,
             targetLanguageCode: targetLanguageCode,
             targetLanguages: targetLanguages,
-            onCapture: routeCapture,
+            onCapture: callbacks.onCapture,
             onPaste: callbacks.onPaste,
             onOpenRecent: callbacks.onOpenRecent,
             onNavigate: callbacks.onNavigate,
@@ -96,13 +80,6 @@ public struct MenuBarContainerView: View {
             onDownloadUpdate: callbacks.onDownloadUpdate,
             onOpenUpdateInformation: callbacks.onOpenUpdateInformation,
             onTargetLanguageChange: callbacks.onTargetLanguageChange
-        )
-    }
-
-    private func routeCapture() {
-        MenuCaptureActionHandler.perform(
-            route: MenuCaptureRouter.route(permission: permission, provider: provider),
-            performCapture: callbacks.onCapture
         )
     }
 }

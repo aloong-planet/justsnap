@@ -22,6 +22,7 @@
 "capture.failed.title" = "Could Not Capture the Screen";
 "capture.failed.body" = "No display returned a usable frozen frame. You can try again.";
 "capture.extract" = "Extract";
+"capture.providerRequired.hint" = "Available after you configure a Provider and select a model";
 "capture.copyImage" = "Copy Image";
 "capture.saveImage" = "Save Image";
 "capture.annotation.rectangle" = "Rectangle";
@@ -78,14 +79,14 @@
 "onboarding.privacy.note" = "Storage and privacy is informational and does not block getting started.";
 "onboarding.gate.ready.title" = "Ready to get started";
 "onboarding.gate.ready.detail" = "You can now capture screenshots and extract or translate text using the current vision model.";
-"onboarding.gate.missing.title" = "Complete the first two items to get started";
-"onboarding.gate.missing.detail" = "Grant Screen Recording permission, configure an online Provider, and choose a current model before capturing, extracting or translating text.";
+"onboarding.gate.captureReady.title" = "You can start capturing";
+"onboarding.gate.captureReady.detail" = "You can capture, annotate, copy and save screenshots now.";
+"onboarding.gate.providerLater" = "After you configure a Provider and select a model, you can also extract and translate text.";
 "onboarding.gate.later" = "You can also leave now and continue setup later from the menu bar.";
 "onboarding.permission.title" = "Screen Recording Permission";
 "onboarding.provider.title" = "Online Provider";
 "onboarding.privacy.title" = "Storage and Privacy";
 "onboarding.blocker.permission" = "Complete Screen Recording permission setup before starting.";
-"onboarding.blocker.provider" = "Configure a Provider and select a model before starting.";
 "action.configure" = "Configure";
 "action.modify" = "Modify";
 "action.finishLater" = "Finish Later";
