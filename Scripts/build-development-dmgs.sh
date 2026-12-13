@@ -14,6 +14,11 @@ identity=development
 # shellcheck source=Scripts/application-identity.sh
 source "$project_root/Scripts/application-identity.sh"
 application_identity "$identity"
+# shellcheck source=Scripts/development-signing.sh
+source "$project_root/Scripts/development-signing.sh"
+# Chosen before the build, so a keychain with two Apple Development identities stops it at once. A machine whose
+# keychain cannot be listed is treated as one without an identity, so it still builds, ad-hoc.
+signing_identity="$({ /usr/bin/security find-identity -v -p codesigning 2>/dev/null || true; } | development_signing_identity)"
 
 mkdir -p "$output_root"
 
@@ -28,6 +33,7 @@ app="$output_root/$architecture/$application_name.app"
     "$sparkle_public_key" \
     "$app" \
     "$identity"
+sign_development_app "$app" "$signing_identity"
 "$project_root/Scripts/verify-macos-app.sh" \
     "$app" \
     "$architecture" \
@@ -55,7 +61,7 @@ rm -f "$dmg"
     "$dmg"
 cleanup_staging
 trap - EXIT
-/usr/bin/codesign --force --sign - "$dmg"
+/usr/bin/codesign --force --timestamp=none --sign "$signing_identity" "$dmg"
 /usr/bin/hdiutil verify "$dmg"
 
 echo "Development DMGs created in $output_root"

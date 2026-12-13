@@ -43,7 +43,7 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 swift build
 ```
 
-To build a development app and DMG (ad-hoc signed, not notarized), run:
+To build a development app and DMG (signed with your Apple Development certificate, or ad-hoc without one; not notarized), run:
 
 ```bash
 Scripts/build-development-dmgs.sh
