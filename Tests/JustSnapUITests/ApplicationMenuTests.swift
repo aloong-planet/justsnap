@@ -104,6 +104,9 @@ struct ApplicationMenuTests {
         LocalizationTestCoordinator.acquire()
         defer { LocalizationTestCoordinator.release() }
         JustSnapLocalization.configure(effectiveLanguage: .english)
+        // NSMenu dispatches an item's action through NSApp, which stays nil until
+        // something creates the shared application; the running app always has one.
+        _ = NSApplication.shared
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         board.setString("ordinary text\r\n", forType: .string)
