@@ -308,9 +308,9 @@ struct CaptureToolbarIconButtonTests {
         #expect(abs(available.save - withoutProvider.save) < 0.05, "Save stays available without a Provider")
     }
 
-    // The hint is carried by an AppKit tooltip view behind each blocked control, because a SwiftUI help text
-    // leaves nothing a test can read. That the pointer shows it is checked on the installed build; so is that
-    // the accessibility description reads the same, which no test can read without an accessibility client.
+    // The hint is carried by an AppKit view behind each blocked control, which shows it in its own panel when the
+    // pointer rests there (the tests below). That the accessibility description reads the same is checked on the
+    // installed build, since no test can read it without an accessibility client.
     @Test("without a usable Provider, Extract and the Translate part carry the hint over exactly their own boxes, in both languages", arguments: [
         (EffectiveApplicationLanguage.english, "Available after you configure a Provider and select a model"),
         (.simplifiedChinese, "配置模型服务商并选择模型后可用"),
@@ -327,7 +327,9 @@ struct CaptureToolbarIconButtonTests {
             let right = translateControlRightEdge(window)
 
             let carriers = allSubviews(view).compactMap { $0 as? ToolTipCarrierView }
-            #expect(carriers.map(\.toolTip) == [hint, hint])
+            #expect(carriers.map(\.text) == [hint, hint])
+            // No AppKit tooltip as well: during a capture it would open under the toolbar, and elsewhere twice.
+            #expect(carriers.allSatisfy { $0.toolTip == nil })
             let boxes = carriers.map { $0.convert($0.bounds, to: nil) }
             // Extract's padding, the Translate part's label; not the language part, Copy or Save.
             #expect(boxes.filter { $0.contains(NSPoint(x: 8, y: midY)) }.count == 1)
@@ -371,6 +373,64 @@ struct CaptureToolbarIconButtonTests {
         try press(window, at: NSPoint(x: 8, y: midY))
         try press(window, at: NSPoint(x: right - 70, y: midY))
         #expect(presses.names == ["extract", "translate"])
+    }
+
+    // The toolbar floats above the frozen capture at the screen saver level, over every AppKit tooltip window, so
+    // the hint opens in a panel of its own above the toolbar (v1-core::REQ-013/AC-07).
+    @Test("a pointer resting on blocked Extract shows the hint above the toolbar, beside the button", arguments: [
+        HintPlacement.below, .above,
+    ])
+    func restingPointerShowsTheHint(placement: HintPlacement) throws {
+        try LocalizationTestCoordinator.withExclusiveAccess {
+            JustSnapLocalization.configure(effectiveLanguage: .english)
+            let state = CaptureToolbarState(targetLanguageCode: "en")
+            ToolbarBlock.noProvider.apply(to: state)
+            let window = try captureLevelToolbarWindow(state: state, placement: placement)
+            defer { window.orderOut(nil) }
+            let extract = try extractCarrier(window)
+
+            hover(extract, entering: true)
+            try waitUntil { visibleHintPanels().count == 1 }
+            let panel = try #require(visibleHintPanels().first)
+            #expect(panel.text == "Available after you configure a Provider and select a model")
+            #expect(panel.level.rawValue > window.level.rawValue)
+            let button = window.convertToScreen(extract.convert(extract.bounds, to: nil))
+            let screen = try #require(window.screen).frame
+            switch placement {
+            case .below:
+                #expect(panel.frame.maxY <= button.minY && panel.frame.maxY >= button.minY - 8, "\(panel.frame) \(button)")
+            case .above:
+                #expect(panel.frame.minY >= button.maxY && panel.frame.minY <= button.maxY + 8, "\(panel.frame) \(button)")
+            }
+            #expect(screen.contains(panel.frame), "\(panel.frame) \(screen)")
+        }
+    }
+
+    // The toolbar hides while a new capture starts and comes back if that capture fails (suspend and resume); the
+    // pointer is not on Extract then, since a test does not move the real pointer there.
+    @Test("the hint closes when the pointer leaves, when the Provider becomes usable, and when the toolbar hides and comes back", arguments: [
+        HintDismissal.pointerLeaves, .providerBecomesUsable, .toolbarHidesAndComesBack,
+    ])
+    func hintCloses(dismissal: HintDismissal) throws {
+        let state = CaptureToolbarState(targetLanguageCode: "en")
+        ToolbarBlock.noProvider.apply(to: state)
+        let window = try captureLevelToolbarWindow(state: state, placement: .below)
+        defer { window.orderOut(nil) }
+        let extract = try extractCarrier(window)
+
+        hover(extract, entering: true)
+        try waitUntil { visibleHintPanels().count == 1 }
+        switch dismissal {
+        case .pointerLeaves: hover(extract, entering: false)
+        case .providerBecomesUsable: state.providerRequiredOperations = []
+        case .toolbarHidesAndComesBack:
+            window.orderOut(nil)
+            // One run of the run loop returns after the first source it handles, so it is run until the time is up.
+            let hiddenUntil = Date().addingTimeInterval(0.5)
+            while Date() < hiddenUntil { _ = RunLoop.current.run(mode: .default, before: hiddenUntil) }
+            window.orderFrontRegardless()
+        }
+        try waitUntil { visibleHintPanels().isEmpty }
     }
 
     @Test("the operation whose result box is showing looks selected, and only then")
@@ -543,3 +603,42 @@ private func inkBounds(_ representation: NSBitmapImageRep, view: NSView, box: CG
                   width: CGFloat(maxX - minX + 1) / scale, height: CGFloat(maxY - minY + 1) / scale)
 }
 
+enum HintPlacement { case below, above }
+enum HintDismissal { case pointerLeaves, providerBecomesUsable, toolbarHidesAndComesBack }
+
+/// The toolbar in a window at the capture toolbar's level, near the top of the screen (room below) or at its bottom.
+@MainActor
+private func captureLevelToolbarWindow(state: CaptureToolbarState, placement: HintPlacement) throws -> NSWindow {
+    let window = try toolbarWindow(PressLog(), state: state)
+    window.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+    let screen = try #require(NSScreen.main).frame
+    let y = placement == .below ? screen.maxY - 200 : screen.minY
+    window.setFrameOrigin(NSPoint(x: screen.minX + 100, y: y))
+    return window
+}
+
+/// The hint view over Extract, the toolbar's first control.
+@MainActor
+private func extractCarrier(_ window: NSWindow) throws -> ToolTipCarrierView {
+    let view = try #require(window.contentView)
+    let carriers = allSubviews(view).compactMap { $0 as? ToolTipCarrierView }
+    return try #require(carriers.min { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX })
+}
+
+/// Delivers the pointer's entering or leaving as AppKit does, through the view's tracking area.
+@MainActor
+private func hover(_ view: NSView, entering: Bool) {
+    let window = view.window!
+    let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+    let event = NSEvent.enterExitEvent(
+        with: entering ? .mouseEntered : .mouseExited, location: point, modifierFlags: [],
+        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+        eventNumber: 0, trackingNumber: 0, userData: nil
+    )!
+    if entering { view.mouseEntered(with: event) } else { view.mouseExited(with: event) }
+}
+
+@MainActor
+private func visibleHintPanels() -> [PointerHintPanel] {
+    NSApp.windows.compactMap { $0 as? PointerHintPanel }.filter(\.isVisible)
+}
