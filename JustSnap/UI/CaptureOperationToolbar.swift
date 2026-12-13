@@ -69,6 +69,11 @@ final class ToolTipCarrierView: NSView {
     /// Shows the hint once the pointer has rested. A run-loop timer, not a main-queue block: it also fires
     /// while a test spins the run loop from inside a main-queue block.
     private var restTimer: Timer?
+    /// While the hint shows, checks that the toolbar is still on screen. The hint is the toolbar's child window,
+    /// so it hides and comes back with the toolbar; a toolbar hidden and shown again (a new capture that fails)
+    /// would bring back a hint the pointer has left, with no exit sent while it was hidden. AppKit posts nothing
+    /// when a window is ordered out (no occlusion change reached an observer, measured), so the check polls.
+    private var visibilityTimer: Timer?
 
     /// The control above takes every press; the carrier only answers the pointer's rest.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -118,11 +123,22 @@ final class ToolTipCarrierView: NSView {
         // level one above is set after.
         window.addChildWindow(panel, ordered: .above)
         panel.level = NSWindow.Level(rawValue: window.level.rawValue + 1)
+        visibilityTimer?.invalidate()
+        let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !(self.window?.isVisible ?? false) else { return }
+                self.hideHint()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        visibilityTimer = timer
     }
 
     private func hideHint() {
         restTimer?.invalidate()
         restTimer = nil
+        visibilityTimer?.invalidate()
+        visibilityTimer = nil
         guard let panel else { return }
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)

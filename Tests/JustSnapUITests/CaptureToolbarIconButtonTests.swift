@@ -406,8 +406,10 @@ struct CaptureToolbarIconButtonTests {
         }
     }
 
-    @Test("the hint closes when the pointer leaves, and when the Provider becomes usable", arguments: [
-        HintDismissal.pointerLeaves, .providerBecomesUsable,
+    // The toolbar hides while a new capture starts and comes back if that capture fails (suspend and resume); the
+    // pointer is not on Extract then, since a test does not move the real pointer there.
+    @Test("the hint closes when the pointer leaves, when the Provider becomes usable, and when the toolbar hides and comes back", arguments: [
+        HintDismissal.pointerLeaves, .providerBecomesUsable, .toolbarHidesAndComesBack,
     ])
     func hintCloses(dismissal: HintDismissal) throws {
         let state = CaptureToolbarState(targetLanguageCode: "en")
@@ -421,6 +423,12 @@ struct CaptureToolbarIconButtonTests {
         switch dismissal {
         case .pointerLeaves: hover(extract, entering: false)
         case .providerBecomesUsable: state.providerRequiredOperations = []
+        case .toolbarHidesAndComesBack:
+            window.orderOut(nil)
+            // One run of the run loop returns after the first source it handles, so it is run until the time is up.
+            let hiddenUntil = Date().addingTimeInterval(0.5)
+            while Date() < hiddenUntil { _ = RunLoop.current.run(mode: .default, before: hiddenUntil) }
+            window.orderFrontRegardless()
         }
         try waitUntil { visibleHintPanels().isEmpty }
     }
@@ -596,7 +604,7 @@ private func inkBounds(_ representation: NSBitmapImageRep, view: NSView, box: CG
 }
 
 enum HintPlacement { case below, above }
-enum HintDismissal { case pointerLeaves, providerBecomesUsable }
+enum HintDismissal { case pointerLeaves, providerBecomesUsable, toolbarHidesAndComesBack }
 
 /// The toolbar in a window at the capture toolbar's level, near the top of the screen (room below) or at its bottom.
 @MainActor
