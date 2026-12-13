@@ -1,6 +1,6 @@
 # ADR-0023: Give development builds their own application identity
 
-- Status: Accepted (2026-12-12)
+- Status: Accepted (2026-12-13)
 
 ## Context
 
@@ -15,7 +15,7 @@ Development builds are installed and run on the same Mac as the user's release i
 
 ## Decision
 
-We adopt **option 1**. Every app build is made under exactly one of two identities. The release identity is ADR-0005's: `com.loong.justsnap`, named `JustSnap`; of the app builds, only release builds carry it, and only they are Developer ID signed. The development identity is `com.loong.justsnap.dev`, named `JustSnap Dev`; the `local` profile's app and DMG carry it, ad-hoc signed, and the app is installed as `/Applications/JustSnap Dev.app`.
+We adopt **option 1**. Every app build is made under exactly one of two identities. The release identity is ADR-0005's: `com.loong.justsnap`, named `JustSnap`; of the app builds, only release builds carry it, and only they are Developer ID signed. The development identity is `com.loong.justsnap.dev`, named `JustSnap Dev`; the `local` profile's app and DMG carry it, signed as ADR-0024 decides, and the app is installed as `/Applications/JustSnap Dev.app`.
 
 The files under `Distribution/` hold the release identity, and a development build is made from them: it differs only in its Bundle Identifier, its name, Sparkle's two mach-lookup names and the shared-preference domain, which all follow its identifier. The app itself has no build-flavour branch: both identities run the same code, and both keep managed screenshots in the same Pictures folder.
 
@@ -26,7 +26,7 @@ The files under `Distribution/` hold the release identity, and a development bui
 - Negative: the two apps are different applications, so both run at once as primary instances (ADR-0009 excludes only within an identity), and both register the same default global shortcuts.
 - Negative: a global shortcut is held exclusively by whichever app registers it first, and the other app shows it as conflicting, so one press never triggers both; which app holds it after a login depends on the order they start in.
 - Negative: the development app turns its login item on by default like the release app, so after a login both start unless the developer turns it off.
-- Negative: not yet verified: that the two apps cannot read each other's Keychain items, which share the service name compiled into the app, and that a development build's items stay readable across rebuilds, whose ad-hoc signature changes every time.
+- Negative: not yet verified: that the two apps cannot read each other's Keychain items, which share the service name compiled into the app, and that a development build, which has no provisioning profile, can keep a key in the Data Protection Keychain at all.
 - Negative: the development app's interface still calls the app JustSnap, including the steps that tell the user where to find it in System Settings, which lists it as JustSnap Dev.
 - Neutral: both apps write managed screenshots into the same Pictures folder; each deletes only the files its own history owns.
 
@@ -36,3 +36,4 @@ The files under `Distribution/` hold the release identity, and a development bui
 - Shortcut exclusivity: registering with `kEventHotKeyExclusive` a combination that another running app holds returns `eventHotKeyExistsErr` (-9878), which the app reports as a conflict; macOS 27.2, release app 0.3.0 beside a development build, 2026-12-12.
 - [ADR-0005: Fix the direct-distribution application identity](0005-stable-direct-distribution-application-identity.md)
 - [ADR-0009: Allow one primary application instance per user](0009-single-primary-instance-per-user.md)
+- [ADR-0024: Sign development builds with the Apple Development certificate](0024-sign-development-builds-with-the-apple-development-certificate.md)
