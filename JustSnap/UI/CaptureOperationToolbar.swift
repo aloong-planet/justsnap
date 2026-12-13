@@ -46,22 +46,138 @@ public final class CaptureToolbarState: ObservableObject {
     }
 }
 
-/// A transparent AppKit view that carries a tooltip over the control drawn on it. A control that is
-/// disabled is not given a SwiftUI help text a test can read, so the hint of a blocked operation is
-/// carried here.
+/// A transparent AppKit view over a blocked control that shows why it cannot start when the pointer rests on it.
+/// AppKit's own tooltip cannot: it opens in a window at level 103 (measured), under the capture toolbar at the
+/// screen saver level + 1 and the frozen capture under it, so the hint opens in a panel one level above this
+/// view's window. A disabled control is not given a SwiftUI help text either, so the carrier holds the text.
 struct ToolTipCarrier: NSViewRepresentable {
     let text: String
 
     func makeNSView(context: Context) -> ToolTipCarrierView { ToolTipCarrierView() }
 
     func updateNSView(_ view: ToolTipCarrierView, context: Context) {
-        view.toolTip = text
+        view.text = text
     }
 }
 
 final class ToolTipCarrierView: NSView {
+    var text = "" {
+        didSet { panel?.show(text) }
+    }
+    private var trackingArea: NSTrackingArea?
+    private var panel: PointerHintPanel?
+    /// Shows the hint once the pointer has rested. A run-loop timer, not a main-queue block: it also fires
+    /// while a test spins the run loop from inside a main-queue block.
+    private var restTimer: Timer?
+
     /// The control above takes every press; the carrier only answers the pointer's rest.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea { removeTrackingArea(trackingArea) }
+        let area = NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self
+        )
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        restTimer?.invalidate()
+        let timer = Timer(timeInterval: Self.restDelay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.showHint() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        restTimer = timer
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hideHint()
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil { hideHint() }
+    }
+
+    /// How long the pointer rests before the hint shows: the user's AppKit tooltip delay, one second by default.
+    private static var restDelay: TimeInterval {
+        let milliseconds = UserDefaults.standard.object(forKey: "NSInitialToolTipDelay") as? Double ?? 1000
+        return milliseconds / 1000
+    }
+
+    private func showHint() {
+        guard let window, window.isVisible, !text.isEmpty else { return }
+        let panel = self.panel ?? PointerHintPanel()
+        self.panel = panel
+        panel.appearance = window.effectiveAppearance
+        panel.show(text)
+        panel.place(beside: window.convertToScreen(convert(bounds, to: nil)), on: window.screen)
+        // A child window leaves the screen with the toolbar. Adding it sets its level to the toolbar's, so the
+        // level one above is set after.
+        window.addChildWindow(panel, ordered: .above)
+        panel.level = NSWindow.Level(rawValue: window.level.rawValue + 1)
+    }
+
+    private func hideHint() {
+        restTimer?.invalidate()
+        restTimer = nil
+        guard let panel else { return }
+        panel.parent?.removeChildWindow(panel)
+        panel.orderOut(nil)
+    }
+}
+
+/// The panel that shows a carrier's hint, drawn as a tooltip: small text on the control surface in a thin border.
+final class PointerHintPanel: NSPanel {
+    private(set) var text = ""
+    private let hosting = NSHostingView(rootView: PointerHintLabel(text: ""))
+    /// The space between the control and the hint.
+    static let gap: CGFloat = 4
+
+    init() {
+        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        ignoresMouseEvents = true
+        animationBehavior = .none
+        hidesOnDeactivate = false
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        contentView = hosting
+    }
+
+    func show(_ text: String) {
+        self.text = text
+        hosting.rootView = PointerHintLabel(text: text)
+        setContentSize(hosting.fittingSize)
+    }
+
+    /// Below the control, or above it when the screen ends below; kept inside the screen.
+    func place(beside control: NSRect, on screen: NSScreen?) {
+        let size = frame.size
+        let bounds = screen?.frame ?? control.insetBy(dx: -10_000, dy: -10_000)
+        var origin = NSPoint(x: control.minX, y: control.minY - Self.gap - size.height)
+        if origin.y < bounds.minY { origin.y = control.maxY + Self.gap }
+        origin.x = min(max(origin.x, bounds.minX), bounds.maxX - size.width)
+        setFrameOrigin(origin)
+    }
+}
+
+private struct PointerHintLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundStyle(JustSnapTheme.primaryText)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(JustSnapTheme.surface)
+            .overlay { Rectangle().stroke(JustSnapTheme.border, lineWidth: 1) }
+            .fixedSize()
+    }
 }
 
 private extension View {
