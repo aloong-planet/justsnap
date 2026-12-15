@@ -43,11 +43,11 @@ def finished_runs(lines):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
-    parser.add_argument("--runs", type=int, help="how many runs the log must hold")
+    parser.add_argument("--runs", type=int, default=1, help="how many runs the log must hold (default: 1)")
     args = parser.parse_args()
     try:
         finished = finished_runs(args.log.read_text(encoding="utf-8").splitlines())
-        if args.runs is not None and len(finished) != args.runs:
+        if len(finished) != args.runs:
             raise ValueError(f"Expected {args.runs} test runs, found {len(finished)}.")
     except (OSError, ValueError) as error:
         print(f"{args.log}: {error}", file=sys.stderr)

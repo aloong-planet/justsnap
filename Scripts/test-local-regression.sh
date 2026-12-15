@@ -71,11 +71,12 @@ fi
 run_stage localization-keys python3 Scripts/verify-localization-keys.py
 run_stage shell-syntax bash -c 'for script in Scripts/*.sh; do bash -n "$script" || exit; done'
 # `swift test` runs each test target by itself, and a target that ends before its first test leaves no trace in the
-# log, so the runs are counted: every test target in Package.swift but JustSnapAppTests, then that one alone.
+# log, so the runs are counted: every test target in Package.swift but JustSnapAppTests, then that one alone, one run being
+# the checker's default.
 run_stage non-app swift test --skip ProviderApplicationTests
 python3 Scripts/verify-swift-testing-log.py "$evidence/non-app.log" --runs 7
 run_stage app swift test --filter ProviderApplicationTests --skip ProviderApplicationTestsNativeMenu
-python3 Scripts/verify-swift-testing-log.py "$evidence/app.log" --runs 1
+python3 Scripts/verify-swift-testing-log.py "$evidence/app.log"
 run_stage native-paste swift test --filter ProviderApplicationTestsNativeMenu.testNativeMainMenuPasteValidatesThroughRealKeyWindow
 grep -F 'Executed 1 test, with 0 failures' "$evidence/native-paste.log"
 run_stage native-closed swift test --filter ProviderApplicationTestsNativeMenu.testValidationCompletesWhileManagementRemainsClosed

@@ -41,6 +41,7 @@ class SwiftTestingLogTests(unittest.TestCase):
             "Executed 5 tests, with 0 failures\n",
             "◇ Test run started.\n✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.\n",
             "◇ Test run started.\n✘ Test run with 331 tests in 72 suites failed after 20.208 seconds with 5 issues.\n",
+            "✔ Test run with 1 test in 1 suite passed after 0.1 seconds.\n",
             "✔ Test run with 1 test in 1 suite passed after 0.1 seconds.\n◇ Test run started.\n",
             "◇ Test run started.\n✔ Test run with 1 test in 1 suite passed after 0.1 seconds.\n◇ Test run started.\n",
             "◇ Test run started.\n✔ Test run with 1 test in 1 suite passed after 0.1 seconds.\n◇ Test \"late work\" started.\n",
@@ -54,9 +55,6 @@ class SwiftTestingLogTests(unittest.TestCase):
         "◇ Test run started.\n✔ Test run with 4 tests in 1 suite passed after 0.1 seconds.\n"
     )
 
-    def test_complete_runs_one_after_another_pass(self):
-        self.assertEqual(self.check_log(self.TWO_RUNS).returncode, 0)
-
     def test_a_bad_run_among_complete_ones_fails(self):
         complete = "◇ Test run started.\n✔ Test run with 1 test in 1 suite passed after 0.1 seconds.\n"
         for name, bad in {
@@ -66,13 +64,12 @@ class SwiftTestingLogTests(unittest.TestCase):
             "late work": "◇ Test \"late work\" started.\n",
         }.items():
             with self.subTest(name):
-                self.assertNotEqual(self.check_log(complete + bad + complete).returncode, 0)
+                self.assertNotEqual(self.check_log(complete + bad + complete, "--runs", "2").returncode, 0)
 
-    def test_the_number_of_runs_is_checked_when_given(self):
+    def test_complete_runs_pass_only_in_the_expected_number(self):
         self.assertEqual(self.check_log(self.TWO_RUNS, "--runs", "2").returncode, 0)
-        for runs in ["1", "3"]:
-            with self.subTest(runs):
-                self.assertNotEqual(self.check_log(self.TWO_RUNS, "--runs", runs).returncode, 0)
+        self.assertNotEqual(self.check_log(self.TWO_RUNS, "--runs", "3").returncode, 0)
+        self.assertNotEqual(self.check_log(self.TWO_RUNS).returncode, 0, "One run is expected unless told otherwise")
 
     def test_singular_summary_and_crlf_pass(self):
         result = self.check_log(
