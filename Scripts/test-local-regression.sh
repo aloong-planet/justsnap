@@ -70,8 +70,11 @@ else
 fi
 run_stage localization-keys python3 Scripts/verify-localization-keys.py
 run_stage shell-syntax bash -c 'for script in Scripts/*.sh; do bash -n "$script" || exit; done'
+# With Swift Build, the default since Xcode 27, `swift test` runs each test target by itself, and a target that ends
+# before its first test leaves no trace in the log. So the runs are counted: every test target in Package.swift but
+# JustSnapAppTests, then that one alone, one run being the checker's default.
 run_stage non-app swift test --skip ProviderApplicationTests
-python3 Scripts/verify-swift-testing-log.py "$evidence/non-app.log"
+python3 Scripts/verify-swift-testing-log.py "$evidence/non-app.log" --runs 7
 run_stage app swift test --filter ProviderApplicationTests --skip ProviderApplicationTestsNativeMenu
 python3 Scripts/verify-swift-testing-log.py "$evidence/app.log"
 run_stage native-paste swift test --filter ProviderApplicationTestsNativeMenu.testNativeMainMenuPasteValidatesThroughRealKeyWindow

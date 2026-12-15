@@ -21,7 +21,7 @@ public struct KeyboardExclusive: SuiteTrait, TestTrait, TestScoping {
         }
         await KeyboardLock.shared.acquire()
         do {
-            try await KeyboardLock.$isHeld.withValue(true, operation: function)
+            try await KeyboardLock.$isHeld.withValue(true) { try await function() }
         } catch {
             await KeyboardLock.shared.release()
             throw error
