@@ -239,16 +239,16 @@ public struct CaptureOperationToolbar: View {
     }
 
     public var body: some View {
-        HStack(spacing: JustSnapUIConstants.toolbarControlGap) {
+        HStack(spacing: CaptureToolbarMetrics.controlGap) {
             CaptureOperationControls(
                 state: state,
                 targetLanguages: targetLanguages,
                 onStart: onStart,
                 onTargetLanguageChange: onTargetLanguageChange
             )
-            Divider().frame(height: 19)
+            CaptureToolbarSeparator()
             CaptureAnnotationControls(state: annotation)
-            Divider().frame(height: 19)
+            CaptureToolbarSeparator()
             CaptureToolbarIconButton(
                 label: JustSnapStrings.copyImage, isEnabled: !state.isRequestRunning, action: onCopy
             ) {
@@ -263,28 +263,22 @@ public struct CaptureOperationToolbar: View {
                 JustSnapIcon.close.image
             }
         }
-        .padding(JustSnapUIConstants.toolbarPadding)
-        .background(.regularMaterial)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: JustSnapUIConstants.compactCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: JustSnapUIConstants.compactCornerRadius,
-                style: .continuous
-            )
-            .stroke(JustSnapTheme.border, lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
-        .fixedSize()
+        .captureToolbarSurface()
+    }
+}
+
+/// The line between two groups of the toolbar, in a box of its own that keeps the controls away from it.
+struct CaptureToolbarSeparator: View {
+    var body: some View {
+        Rectangle()
+            .fill(CaptureToolbarTheme.separator)
+            .frame(width: 1, height: CaptureToolbarMetrics.separatorHeight)
+            .frame(width: CaptureToolbarMetrics.separatorWidth)
     }
 }
 
 /// An icon button of the capture toolbar: a fixed box, the icon centred in it, no background until hovered.
-/// The selected state (an annotation tool in use) reads as the current operation does.
+/// The selected state (an annotation tool or width in use) reads as the current operation does.
 struct CaptureToolbarIconButton<Icon: View>: View {
     let label: String
     let isEnabled: Bool
@@ -298,17 +292,15 @@ struct CaptureToolbarIconButton<Icon: View>: View {
         Button(action: action) {
             icon()
                 .frame(width: iconSize, height: iconSize)
-                .frame(
-                    width: JustSnapUIConstants.toolbarControlHeight,
-                    height: JustSnapUIConstants.toolbarControlHeight
-                )
+                .frame(width: CaptureToolbarMetrics.controlHeight, height: CaptureToolbarMetrics.controlHeight)
                 .foregroundStyle(
-                    !isEnabled ? JustSnapTheme.tertiaryText : isSelected ? JustSnapTheme.accent : JustSnapTheme.primaryText
+                    !isEnabled ? CaptureToolbarTheme.disabledInk
+                        : isSelected ? CaptureToolbarTheme.onSelected : CaptureToolbarTheme.ink
                 )
         }
         // The style makes the whole box take the press, not only the icon's drawn pixels: the floppy
         // disk is a thin outline that a press would mostly miss.
-        .buttonStyle(CaptureToolbarButtonStyle(kind: .icon, isCurrent: isSelected))
+        .buttonStyle(isSelected ? .selected : CaptureToolbarButtonStyle())
         .disabled(!isEnabled)
         .help(label)
         .accessibilityLabel(label)
@@ -336,7 +328,7 @@ public struct CaptureOperationControls: View {
     }
 
     public var body: some View {
-        HStack(spacing: JustSnapUIConstants.toolbarControlGap) {
+        HStack(spacing: CaptureToolbarMetrics.operationGap) {
             extractButton
             TranslateControl(
                 state: state,
@@ -353,44 +345,66 @@ public struct CaptureOperationControls: View {
         return Button {
             onStart(.extract)
         } label: {
-            Label(JustSnapStrings.captureExtract, systemImage: JustSnapIcon.extract.rawValue)
-                .font(.system(size: 12, weight: .semibold))
-                .padding(.horizontal, 9)
-                .frame(height: JustSnapUIConstants.toolbarControlHeight)
-                .foregroundStyle(
-                    isBlocked ? JustSnapTheme.tertiaryText : isCurrent ? JustSnapTheme.accent : JustSnapTheme.primaryText
-                )
-                .overlay {
-                    RoundedRectangle(
-                        cornerRadius: JustSnapUIConstants.compactCornerRadius,
-                        style: .continuous
-                    )
-                    .stroke(isCurrent ? JustSnapTheme.accent : JustSnapTheme.border, lineWidth: 1)
-                }
+            CaptureOperationLabel(title: JustSnapStrings.captureExtract, icon: .extract, iconSize: 13)
+                .padding(.trailing, 8)
+                .foregroundStyle(CaptureOperationLabel.ink(isCurrent: isCurrent, isBlocked: isBlocked))
         }
-        // Both actions look alike until the user picks one.
-        .buttonStyle(CaptureToolbarButtonStyle(kind: .field, isCurrent: isCurrent))
+        // Both operations look alike until the user picks one.
+        .buttonStyle(
+            isCurrent ? .selected : CaptureToolbarButtonStyle(
+                rest: isBlocked ? .clear : CaptureToolbarTheme.operationSurface,
+                hover: CaptureToolbarTheme.operationHover,
+                pressed: CaptureToolbarTheme.operationPressed
+            )
+        )
         .disabled(isBlocked)
         .providerHint(state.providerHint(for: .extract))
     }
 }
 
-/// Translate and its target language as one control (v1-core::REQ-013/AC-02).
+/// An operation's icon and name.
+private struct CaptureOperationLabel: View {
+    let title: String
+    let icon: JustSnapIcon
+    let iconSize: CGFloat
+
+    var body: some View {
+        HStack(spacing: 6) {
+            // Hidden so that the button is announced by its name alone.
+            icon.image.font(.system(size: iconSize)).accessibilityHidden(true)
+            Text(title).font(.system(size: 13, weight: .semibold))
+        }
+        .padding(.leading, 7)
+        .frame(height: CaptureToolbarMetrics.controlHeight)
+    }
+
+    static func ink(isCurrent: Bool, isBlocked: Bool) -> Color {
+        isCurrent ? CaptureToolbarTheme.onSelected
+            : isBlocked ? CaptureToolbarTheme.disabledInk : CaptureToolbarTheme.operationInk
+    }
+}
+
+/// Translate and its target language as one control (v1-core::REQ-013/AC-02): one surface under both parts, and a
+/// line between them only under the pointer or while the control is selected.
 private struct TranslateControl: View {
     @ObservedObject var state: CaptureToolbarState
     let options: [TargetLanguageOption]
     let onStart: () -> Void
     let onTargetLanguageChange: (String) -> Void
     @State private var isPresented = false
+    @State private var isTranslateHovered = false
+    @State private var isLanguageHovered = false
 
     private var isCurrent: Bool { state.currentOperation == .translate }
+    private var isBlocked: Bool { state.isBlocked(.translate) }
 
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: JustSnapUIConstants.compactCornerRadius, style: .continuous)
+    private var surface: Color {
+        isCurrent ? CaptureToolbarTheme.selected : isBlocked ? .clear : CaptureToolbarTheme.operationSurface
     }
 
     private var lineColor: Color {
-        isCurrent ? JustSnapTheme.accent : JustSnapTheme.border
+        if isCurrent { return CaptureToolbarTheme.onSelectedLine }
+        return isLanguageHovered || (isTranslateHovered && !isBlocked) ? CaptureToolbarTheme.operationHover : .clear
     }
 
     var body: some View {
@@ -401,24 +415,23 @@ private struct TranslateControl: View {
                 .frame(width: 1)
             languageButton
         }
-        .frame(height: JustSnapUIConstants.toolbarControlHeight)
-        .background(JustSnapTheme.surface)
-        .clipShape(shape)
-        .overlay { shape.stroke(lineColor, lineWidth: 1) }
+        .frame(height: CaptureToolbarMetrics.controlHeight)
+        .background(surface)
+        .clipShape(RoundedRectangle(cornerRadius: CaptureToolbarMetrics.controlCornerRadius, style: .continuous))
     }
 
     private var translateButton: some View {
-        let isBlocked = state.isBlocked(.translate)
-        return Button(action: onStart) {
-            Label(JustSnapStrings.translate, systemImage: JustSnapIcon.translate.rawValue)
-                .font(.system(size: 12, weight: .semibold))
-                .padding(.horizontal, 9)
-                .frame(maxHeight: .infinity)
-                .foregroundStyle(
-                    isBlocked ? JustSnapTheme.tertiaryText : isCurrent ? JustSnapTheme.accent : JustSnapTheme.primaryText
-                )
+        Button(action: onStart) {
+            CaptureOperationLabel(title: JustSnapStrings.translate, icon: .translate, iconSize: 13.5)
+                .padding(.trailing, 4)
+                .foregroundStyle(CaptureOperationLabel.ink(isCurrent: isCurrent, isBlocked: isBlocked))
         }
-        .buttonStyle(CaptureToolbarButtonStyle(kind: .part, isCurrent: isCurrent))
+        .buttonStyle(CaptureToolbarButtonStyle(
+            hover: isCurrent ? .clear : CaptureToolbarTheme.operationHover,
+            pressed: isCurrent ? .clear : CaptureToolbarTheme.operationPressed,
+            cornerRadius: 0
+        ))
+        .onHover { isTranslateHovered = $0 }
         .disabled(isBlocked)
         .providerHint(state.providerHint(for: .translate))
     }
@@ -427,18 +440,26 @@ private struct TranslateControl: View {
         Button {
             isPresented.toggle()
         } label: {
-            HStack(spacing: 2) {
+            HStack(spacing: 3) {
                 Text(TargetLanguageCatalog.abbreviation(for: state.targetLanguageCode))
                     .font(.system(size: 12, weight: .medium))
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .semibold))
             }
-            .padding(.leading, 6)
-            .padding(.trailing, 4)
+            .padding(.leading, 4)
+            .padding(.trailing, 5)
             .frame(maxHeight: .infinity)
-            .foregroundStyle(isCurrent ? JustSnapTheme.accent : JustSnapTheme.secondaryText)
+            .foregroundStyle(
+                isCurrent ? CaptureToolbarTheme.onSelected
+                    : isBlocked ? CaptureToolbarTheme.secondaryInk : CaptureToolbarTheme.operationInk
+            )
         }
-        .buttonStyle(CaptureToolbarButtonStyle(kind: .part, isCurrent: isCurrent))
+        .buttonStyle(CaptureToolbarButtonStyle(
+            hover: isCurrent ? CaptureToolbarTheme.onSelectedHover : CaptureToolbarTheme.operationHover,
+            pressed: isCurrent ? CaptureToolbarTheme.onSelectedHover : CaptureToolbarTheme.operationPressed,
+            cornerRadius: 0
+        ))
+        .onHover { isLanguageHovered = $0 }
         .help(selectedLanguageHint)
         .accessibilityLabel(selectedLanguageHint)
         .unanimatedPopover(isPresented: $isPresented) {
@@ -524,13 +545,13 @@ struct TargetLanguageList: View {
 
 /// How a row of the list looks under the pointer.
 enum TargetLanguageListRowAppearance {
-    /// The toolbar's hover colour while the pointer is over a row that can be chosen; nothing otherwise.
+    /// The hover colour while the pointer is over a row that can be chosen; nothing otherwise.
     static func background(isHovered: Bool, isEnabled: Bool) -> Color {
-        isHovered && isEnabled ? JustSnapTheme.toolbarHover : .clear
+        isHovered && isEnabled ? JustSnapTheme.controlHover : .clear
     }
 }
 
-/// One row of the list: the whole row takes a press and shows the toolbar's hover colour under the pointer,
+/// One row of the list: the whole row takes a press and shows the hover colour under the pointer,
 /// as a menu item does. A row that cannot be chosen takes neither.
 private struct TargetLanguageListRow<Label: View>: View {
     let isEnabled: Bool

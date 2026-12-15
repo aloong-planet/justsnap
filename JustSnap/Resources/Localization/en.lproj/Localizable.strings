@@ -34,7 +34,8 @@
 "capture.annotation.blur" = "Blur";
 "capture.annotation.text" = "Text";
 "capture.annotation.number" = "Number";
-"capture.annotation.strokeWidth" = "Stroke Width";
+"capture.annotation.color" = "Color: %@";
+"capture.annotation.strokeWidth" = "Stroke Width: %@";
 "capture.annotation.undo" = "Undo";
 "capture.annotation.redo" = "Redo";
 "capture.annotation.color.red" = "Red";

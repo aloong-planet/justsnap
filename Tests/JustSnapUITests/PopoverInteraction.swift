@@ -29,12 +29,12 @@ func popoverCount() -> Int {
 }
 
 @MainActor
-func waitUntil(_ condition: () -> Bool) throws {
+func waitUntil(sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) throws {
     let deadline = Date().addingTimeInterval(2)
     while !condition(), Date() < deadline {
         _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
     }
-    try #require(condition())
+    try #require(condition(), sourceLocation: sourceLocation)
 }
 
 @MainActor

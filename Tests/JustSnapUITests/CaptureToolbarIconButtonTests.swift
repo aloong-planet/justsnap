@@ -5,7 +5,7 @@ import JustSnapCore
 @testable import JustSnapUI
 
 // The toolbar's icon buttons (v1-core::REQ-008, REQ-009): Copy, Save and Close. Positions come from the
-// toolbar's fixed geometry — padding 3 pt, 25 pt boxes, 3 pt gaps — counted from the right end.
+// toolbar's fixed geometry (`CaptureToolbarMetrics`), counted from the right end.
 @Suite("Capture toolbar icon buttons", .serialized)
 @MainActor
 struct CaptureToolbarIconButtonTests {
@@ -16,7 +16,7 @@ struct CaptureToolbarIconButtonTests {
         defer { window.orderOut(nil) }
         for (index, name) in ["close", "save", "copy"].enumerated() {
             let center = boxCenter(window, fromEnd: index)
-            // Inside the 25 pt box, clear of the 13 pt icon.
+            // Inside the 28 pt box, clear of the 13 pt icon.
             try press(window, at: NSPoint(x: center.x + 10, y: center.y + 10))
             #expect(presses.names.last == name, "\(name)")
         }
@@ -30,7 +30,7 @@ struct CaptureToolbarIconButtonTests {
         state.currentOperation = .translate
         let window = try toolbarWindow(presses, state: state)
         defer { window.orderOut(nil) }
-        // Extract is the first control: 3 pt toolbar padding, then 9 pt of the button's own padding.
+        // Extract is the first control: 4 pt toolbar padding, then 7 pt of the button's own padding.
         let midY = try #require(window.contentView).bounds.midY
         try press(window, at: NSPoint(x: 6, y: midY))
         #expect(presses.names == ["extract"])
@@ -461,13 +461,45 @@ struct CaptureToolbarIconButtonTests {
         try waitUntil { (try? renderedColor(view, at: languagePart)) == plainLanguage }
     }
 
+    // v1-core::REQ-013/AC-08: the captured screen under the toolbar does not change how bright it is.
+    @Test("the toolbar's surface is the same over black and over white, in both appearances", arguments: [
+        NSAppearance.Name.aqua, .darkAqua,
+    ])
+    func surfaceIsOpaque(appearance: NSAppearance.Name) throws {
+        let surfaces = try [Color.black, .white].map { backdrop in
+            let root = toolbar(state: CaptureToolbarState(targetLanguageCode: "en"), presses: PressLog()).background(backdrop)
+            let hosting = NSHostingView(rootView: root)
+            hosting.appearance = NSAppearance(named: appearance)
+            hosting.frame = CGRect(origin: .zero, size: hosting.fittingSize)
+            // Between the toolbar's edge and its controls.
+            return try renderedColor(hosting, at: NSPoint(x: hosting.bounds.midX, y: 2.5))
+        }
+        #expect(surfaces[0] == surfaces[1])
+    }
+
+    // v1-core::REQ-013/AC-09. The accents are the ones System Settings offers, as macOS renders them. 4.5 and 3 are
+    // WCAG's minimums for text and for icons and bold labels.
+    @Test("with any system accent colour the operations' labels, the content of a selected control and the chosen colour's ring stay readable", arguments: [
+        0x007AFF, 0xFFCC00, 0xFF8D28, 0x34C759, 0x8E8E93, 0xCB30E0, 0xFF2D55, 0xFF383C,
+    ] as [UInt32])
+    func accentedControlsStayReadable(hex: UInt32) {
+        let accent = ToolbarRGB(hex: hex)
+        #expect(CaptureToolbarAccent.content(on: accent).contrast(with: accent) >= 3)
+        for (isDark, surface) in [(false, ToolbarRGB(hex: 0xFCFCFD)), (true, ToolbarRGB(hex: 0x41454D))] {
+            let background = surface.mixed(with: accent, CaptureToolbarAccent.operationSurfaceAlpha(isDark: isDark))
+            let ink = CaptureToolbarAccent.operationInk(accent, isDark: isDark)
+            #expect(ink.contrast(with: background) >= 4.5, "\(isDark ? "dark" : "light")")
+            #expect(CaptureToolbarAccent.ring(accent, isDark: isDark).contrast(with: surface) >= 3, "\(isDark ? "dark" : "light")")
+        }
+    }
+
     @Test("the toolbar shows no Provider or model")
     func toolbarShowsNoProviderOrModel() throws {
         let hosting = NSHostingView(rootView: toolbar(state: CaptureToolbarState(targetLanguageCode: "zh-Hans"), presses: PressLog()))
         // Extract, Translate and the abbreviation with its chevron, then Copy, Save and Close, without a model label:
         // the annotation group and its divider and gap are not part of that.
-        let annotationGroup = CaptureAnnotationToolbarMetrics.width() + JustSnapUIConstants.toolbarControlGap + 1
-            + JustSnapUIConstants.toolbarControlGap
+        let annotationGroup = CaptureAnnotationToolbarMetrics.width() + CaptureToolbarMetrics.separatorWidth
+            + 2 * CaptureToolbarMetrics.controlGap
         #expect(hosting.fittingSize.width - annotationGroup < 300, "width \(hosting.fittingSize.width)")
     }
 
@@ -524,15 +556,16 @@ private func toolbar(
     )
 }
 
-/// The combined button's right edge: padding, three icon boxes, their gaps, the 1 pt divider and its gaps,
-/// and before them the annotation group with its own divider.
+/// The combined button's right edge: padding, three icon boxes, their gaps, the separator and its gaps,
+/// and before them the annotation group with its own separator.
 @MainActor
 private func translateControlRightEdge(_ window: NSWindow) -> CGFloat {
     let bounds = window.contentView?.bounds ?? .zero
-    let size = JustSnapUIConstants.toolbarControlHeight
-    let gap = JustSnapUIConstants.toolbarControlGap
-    let annotationGroup = CaptureAnnotationToolbarMetrics.width() + gap + 1 + gap
-    return bounds.maxX - JustSnapUIConstants.toolbarPadding - 3 * size - 3 * gap - 1 - gap - annotationGroup
+    let size = CaptureToolbarMetrics.controlHeight
+    let gap = CaptureToolbarMetrics.controlGap
+    let separator = gap + CaptureToolbarMetrics.separatorWidth + gap
+    return bounds.maxX - CaptureToolbarMetrics.padding - 3 * size - 2 * gap - separator
+        - CaptureAnnotationToolbarMetrics.width() - separator
 }
 
 @MainActor
@@ -562,6 +595,8 @@ private func toolbarWindow(
     window.contentView = hosting
     window.appearance = NSAppearance(named: .aqua)
     window.orderFrontRegardless()
+    // Measured again in the window, where text rounds to the display's pixels.
+    window.setContentSize(hosting.fittingSize)
     hosting.layoutSubtreeIfNeeded()
     return window
 }
@@ -569,9 +604,9 @@ private func toolbarWindow(
 @MainActor
 private func boxRect(_ window: NSWindow, fromEnd index: Int) -> CGRect {
     let bounds = window.contentView?.bounds ?? .zero
-    let size = JustSnapUIConstants.toolbarControlHeight
-    let maxX = bounds.maxX - JustSnapUIConstants.toolbarPadding
-        - CGFloat(index) * (size + JustSnapUIConstants.toolbarControlGap)
+    let size = CaptureToolbarMetrics.controlHeight
+    let maxX = bounds.maxX - CaptureToolbarMetrics.padding
+        - CGFloat(index) * (size + CaptureToolbarMetrics.controlGap)
     return CGRect(x: maxX - size, y: bounds.midY - size / 2, width: size, height: size)
 }
 
