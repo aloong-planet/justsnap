@@ -197,3 +197,15 @@ let package = Package(
     ],
     swiftLanguageModes: [.v6]
 )
+
+// macOS gives an app the windows, controls and behaviour of the SDK version its executable records. Swift Build, SwiftPM's
+// default since Xcode 27, links without naming the SDK to clang, which then records the deployment target instead
+// (swiftlang/swift-driver#2240), so the link names it here. `swift` is started through xcrun, which sets SDKROOT.
+// Scripts/verify-macos-app.sh checks the packaged app.
+if let sdk = Context.environment["SDKROOT"] {
+    for target in package.targets where target.type == .executable {
+        target.linkerSettings = (target.linkerSettings ?? []) + [
+            .unsafeFlags(["-Xclang-linker", "-isysroot", "-Xclang-linker", sdk]),
+        ]
+    }
+}

@@ -252,7 +252,6 @@ async function send(argv, { root = justsnap(), site = website(), fakeGh, fakeUse
     calls.push([command, args, options])
     if (command === XCRUN) {
       if (!tool) throw new Error('a run that is given its screenshots must not start the screenshot tool')
-      if (args.includes('--show-sdk-path')) return `${SDK}\n`
       return tool(args, options)
     }
     if (command !== 'gh') return runCommand(command, args, options)
@@ -298,9 +297,6 @@ async function onAMacWithAGitIdentity(body) {
 }
 
 const XCRUN = '/usr/bin/xcrun'
-const SDK = '/sdks/MacOSX99.9.sdk'
-/** The calls that start the screenshot tool, among all that a run made */
-const toolRuns = (result) => result.calls.filter(([command, args]) => command === XCRUN && args[0] === 'swift')
 
 /** The screenshot tool that writes every screenshot, each showing `picture`, to the directory it is given last */
 const writesShots = (picture) => (args) => {
@@ -487,15 +483,11 @@ test('without --shots the command has the screenshot tool render them, before an
   const root = justsnap()
   const result = await send([], { root, tool: writesShots('rendered') })
   assert.equal(result.code, 0)
-  const toolCalls = toolRuns(result)
+  const toolCalls = result.calls.filter(([command]) => command === XCRUN)
   assert.equal(toolCalls.length, 1)
   const [, args, options] = toolCalls[0]
   const outDir = args.at(-1)
-  assert.deepEqual(args, [
-    'swift', 'run', '--scratch-path', join(root, '.build'), '--package-path', root,
-    '-Xswiftc', '-Xclang-linker', '-Xswiftc', '-isysroot', '-Xswiftc', '-Xclang-linker', '-Xswiftc', SDK,
-    'JustSnapSiteShots', outDir
-  ])
+  assert.deepEqual(args, ['swift', 'run', '--scratch-path', join(root, '.build'), '--package-path', root, 'JustSnapSiteShots', outDir])
   assert.equal(options.env.DEVELOPER_DIR, '/Applications/Xcode.app/Contents/Developer')
   assert.ok(result.calls.indexOf(toolCalls[0]) < result.calls.indexOf(clones(result)[0]), 'the tool ran before the clone')
   assert.ok(!existsSync(outDir), 'the tool\'s output directory is removed')
@@ -507,10 +499,9 @@ test('without --shots the command has the screenshot tool render them, before an
 
 test('the screenshot tool\'s build directory and developer directory follow the environment, as the release script\'s do', async () => {
   const result = await send([], { tool: writesShots('rendered'), env: { JUSTSNAP_SCRATCH_PATH: '/scratch/elsewhere', DEVELOPER_DIR: '/xcode/elsewhere' } })
-  const [[, args]] = toolRuns(result)
+  const [, args, options] = result.calls.find(([command]) => command === XCRUN)
   assert.equal(args[args.indexOf('--scratch-path') + 1], '/scratch/elsewhere')
-  const directories = result.calls.filter(([command]) => command === XCRUN).map(([, , options]) => options.env.DEVELOPER_DIR)
-  assert.deepEqual(directories, ['/xcode/elsewhere', '/xcode/elsewhere'], 'the SDK and the tool come from the same Xcode')
+  assert.equal(options.env.DEVELOPER_DIR, '/xcode/elsewhere')
 })
 
 test('screenshots given by directory are used as they are, and the tool is not started', async () => {

@@ -244,11 +244,9 @@ function uncommittedPaths(run, root, paths) {
 /** Has the screenshot tool render the screenshots into `outDir`, the way the release script builds: its scratch path and developer directory */
 function renderShots({ run, root, env, outDir }) {
   const scratch = env.JUSTSNAP_SCRATCH_PATH ?? join(root, '.build')
-  const options = { cwd: root, env: { ...env, DEVELOPER_DIR: env.DEVELOPER_DIR ?? DEFAULT_DEVELOPER_DIR } }
-  const sdk = run(XCRUN, ['--sdk', 'macosx', '--show-sdk-path'], options).trim()
-  // As in build-macos-app.sh: without the SDK named for the link, the tool draws the controls of an older macOS.
-  const linkSdk = ['-Xclang-linker', '-isysroot', '-Xclang-linker', sdk].flatMap((flag) => ['-Xswiftc', flag])
-  run(XCRUN, ['swift', 'run', '--scratch-path', scratch, '--package-path', root, ...linkSdk, 'JustSnapSiteShots', outDir], options)
+  run(XCRUN, ['swift', 'run', '--scratch-path', scratch, '--package-path', root, 'JustSnapSiteShots', outDir], {
+    cwd: root, env: { ...env, DEVELOPER_DIR: env.DEVELOPER_DIR ?? DEFAULT_DEVELOPER_DIR }
+  })
 }
 
 /** Runs the command; resolves to the exit code. `deps` replaces the system boundary in tests. */

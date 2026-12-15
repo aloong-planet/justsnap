@@ -35,6 +35,12 @@ class SwiftTestingLogTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_a_run_of_tests_outside_any_suite_passes(self):
+        result = self.check_log(
+            "◇ Test run started.\n✔ Test run with 2 tests in 0 suites passed after 0.001 seconds.\n"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_empty_failed_and_mixed_runs_fail(self):
         for content in [
             "",
@@ -49,7 +55,8 @@ class SwiftTestingLogTests(unittest.TestCase):
             with self.subTest(content=content):
                 self.assertNotEqual(self.check_log(content).returncode, 0)
 
-    # Since Xcode 27.2 `swift test` runs each test target in a process of its own, so a log holds one run after another.
+    # Swift Build, SwiftPM's default since Xcode 27, runs each test target in a process of its own, so a log holds one run
+    # after another.
     TWO_RUNS = (
         "◇ Test run started.\n✔ Test run with 16 tests in 2 suites passed after 9.914 seconds.\n"
         "◇ Test run started.\n✔ Test run with 4 tests in 1 suite passed after 0.1 seconds.\n"

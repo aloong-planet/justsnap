@@ -22,7 +22,7 @@ The `release` profile builds the same single arm64 package. It:
 
 1. Signs the app with Developer ID and embeds the provisioning profile. Sparkle's helpers inside it (`Installer.xpc`, `Downloader.xpc`, `Updater.app`, `Autoupdate`) are signed one by one and keep Sparkle's own entitlements and never the app's; the app is never signed with `--deep`, because that would put the app's sandbox on the installer, which is then refused the authorization an update needs. `verify-macos-app.sh` fails, through `verify-sparkle-helpers.sh`, if a helper carries the sandbox entitlement or its signature cannot be read.
 2. Notarizes and staples the app, then does the same for its DMG.
-3. Checks the final DMG with `verify-macos-app.sh`, `spctl` and `stapler`. The first also fails if the executable does not record the version of the SDK it was built with: macOS would draw the app's windows and controls as an older system does, which Xcode 27's default build system causes unless the link names the SDK, as `build-macos-app.sh` does.
+3. Checks the final DMG with `verify-macos-app.sh`, `spctl` and `stapler`. The first also fails if the executable does not record the version of the SDK it was built with: macOS would draw the app's windows and controls as an older system does, which Xcode 27's default build system causes unless the link names the SDK, as `Package.swift` does.
 4. Generates the Sparkle appcast and verifies its signatures.
 
 The app also runs a Data Protection Keychain check after signing. Any failure stops the whole release, and files reach the output directory only after every step passes. That directory must not already exist.

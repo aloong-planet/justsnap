@@ -30,13 +30,6 @@ application_identity "$identity" || exit 64
 
 build_architecture() {
     local triple="$1"
-    local sdk
-    sdk="$(DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" \
-        /usr/bin/xcrun --sdk macosx --show-sdk-path)"
-    # macOS draws an app as the SDK version in its executable says. The build system that is the default since Xcode 27
-    # links without naming the SDK to clang, which then records the deployment target in its place
-    # (swiftlang/swift-driver#2240). verify-macos-app.sh checks the recorded version.
-    local link_sdk=(-Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$sdk")
     if [[ "$triple" == "arm64-apple-macosx14.4" \
         && "$(/usr/bin/uname -m)" == "arm64" ]]; then
         DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" \
@@ -46,8 +39,7 @@ build_architecture() {
                 --configuration release \
                 --product JustSnapApp \
                 -Xswiftc -warnings-as-errors \
-                -Xcc -Wall -Xcc -Wextra -Xcc -Werror \
-                "${link_sdk[@]}"
+                -Xcc -Wall -Xcc -Wextra -Xcc -Werror
         return
     fi
     DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" \
@@ -58,8 +50,7 @@ build_architecture() {
             --triple "$triple" \
             --product JustSnapApp \
             -Xswiftc -warnings-as-errors \
-            -Xcc -Wall -Xcc -Wextra -Xcc -Werror \
-            "${link_sdk[@]}"
+            -Xcc -Wall -Xcc -Wextra -Xcc -Werror
 }
 
 release_bin_path() {

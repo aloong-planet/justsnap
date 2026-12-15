@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Verify that a successful swift test process actually finished Swift Testing.
 
-Since Xcode 27.2 `swift test` runs each test target in a process of its own, so a log holds one run after another;
-before, it held a single run of all targets.
+With Swift Build, SwiftPM's default build system since Xcode 27, `swift test` runs each test target in a process of its
+own, so a log holds one run after another; with the native build system it holds a single run of all targets.
 """
 
 import argparse
@@ -13,7 +13,7 @@ import sys
 
 STARTED = "◇ Test run started."
 FINISHED = re.compile(
-    r"✔ Test run with [1-9][0-9]* tests?(?: in [1-9][0-9]* suites?)? "
+    r"✔ Test run with [1-9][0-9]* tests?(?: in [0-9]+ suites?)? "
     r"passed after [0-9]+(?:\.[0-9]+)? seconds\."
 )
 ACTIVITY = ("◇ Test ", "◇ Suite ", "✘")
