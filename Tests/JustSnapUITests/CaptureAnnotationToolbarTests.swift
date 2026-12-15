@@ -214,6 +214,7 @@ struct CaptureAnnotationToolbarTests {
         // A window's size is whole points, the toolbar's is whole pixels.
         let toolbarWidth = try #require(controller.panel.contentView).fittingSize.width
         #expect(abs(controller.panel.frame.width - toolbarWidth) < 1, "the window is as wide as the toolbar")
+        #expect(controller.panel.hasShadow, "the toolbar's shadow is its window's (v1-core::REQ-013/AC-08)")
 
         controller.suspend()
         controller.resume()

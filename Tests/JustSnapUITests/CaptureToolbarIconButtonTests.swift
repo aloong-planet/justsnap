@@ -6,6 +6,8 @@ import JustSnapCore
 
 // The toolbar's icon buttons (v1-core::REQ-008, REQ-009): Copy, Save and Close. Positions come from the
 // toolbar's fixed geometry (`CaptureToolbarMetrics`), counted from the right end.
+// Not covered here, checked on the installed build: what a control shows under the pointer, with the line between
+// the parts of the combined button (v1-core::REQ-013/AC-02), which only a real pointer brings up.
 @Suite("Capture toolbar icon buttons", .serialized)
 @MainActor
 struct CaptureToolbarIconButtonTests {
@@ -462,19 +464,30 @@ struct CaptureToolbarIconButtonTests {
     }
 
     // v1-core::REQ-013/AC-08: the captured screen under the toolbar does not change how bright it is.
-    @Test("the toolbar's surface is the same over black and over white, in both appearances", arguments: [
-        NSAppearance.Name.aqua, .darkAqua,
+    @Test("the toolbar's surface is its own colour over black and over white, in both appearances", arguments: [
+        (appearance: NSAppearance.Name.aqua, red: 0xFC, green: 0xFC, blue: 0xFD),
+        (appearance: .darkAqua, red: 0x41, green: 0x45, blue: 0x4D),
     ])
-    func surfaceIsOpaque(appearance: NSAppearance.Name) throws {
-        let surfaces = try [Color.black, .white].map { backdrop in
-            let root = toolbar(state: CaptureToolbarState(targetLanguageCode: "en"), presses: PressLog()).background(backdrop)
+    func surfaceIsOpaque(appearance: NSAppearance.Name, red: Int, green: Int, blue: Int) throws {
+        func rendered(_ root: some View) throws -> [CGFloat] {
             let hosting = NSHostingView(rootView: root)
             hosting.appearance = NSAppearance(named: appearance)
             hosting.frame = CGRect(origin: .zero, size: hosting.fittingSize)
             // Between the toolbar's edge and its controls.
             return try renderedColor(hosting, at: NSPoint(x: hosting.bounds.midX, y: 2.5))
         }
-        #expect(surfaces[0] == surfaces[1])
+        // Rendering converts colours to the display's profile, so the surface is compared with a plain block of the
+        // sRGB colour rendered the same way.
+        let plain = try rendered(
+            Color(.sRGB, red: Double(red) / 255, green: Double(green) / 255, blue: Double(blue) / 255, opacity: 1)
+                .frame(width: 20, height: 20)
+        )
+        for backdrop in [Color.black, .white] {
+            let surface = try rendered(
+                toolbar(state: CaptureToolbarState(targetLanguageCode: "en"), presses: PressLog()).background(backdrop)
+            )
+            #expect(zip(surface, plain).allSatisfy { abs($0 - $1) < 0.005 }, "\(surface) vs \(plain)")
+        }
     }
 
     // v1-core::REQ-013/AC-09. The accents are the ones System Settings offers, as macOS renders them. 4.5 and 3 are
