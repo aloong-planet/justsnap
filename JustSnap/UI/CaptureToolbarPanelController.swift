@@ -54,13 +54,20 @@ enum CaptureToolbarPlacement {
     }
 }
 
+/// The toolbar's window.
+final class CaptureToolbarPanel: NSPanel {
+    /// Whether the selection is below the toolbar, so that its menus open above it.
+    var opensMenusUpward = false
+}
+
 @MainActor
 public final class CaptureToolbarPanelController {
-    public let panel: NSPanel
+    private let toolbarPanel: CaptureToolbarPanel
+    public var panel: NSPanel { toolbarPanel }
     private var isSuspended = false
 
     public init() {
-        panel = NSPanel(
+        toolbarPanel = CaptureToolbarPanel(
             contentRect: .zero,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
@@ -71,7 +78,9 @@ public final class CaptureToolbarPanelController {
         )
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = false
+        // The window draws the toolbar's shadow: the window is as big as the toolbar, so one drawn by the view would
+        // be cut off at its edge.
+        panel.hasShadow = true
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     }
@@ -82,16 +91,12 @@ public final class CaptureToolbarPanelController {
         on screen: NSScreen
     ) {
         let hostingView = NSHostingView(rootView: content)
-        hostingView.frame.size = hostingView.fittingSize
+        // Text and symbols round to the pixels of the display they are on, so the toolbar is measured in its window
+        // there: outside one it comes out some points wider, and would sit off the selection's edge.
+        panel.setFrameOrigin(selectionFrame.origin)
         panel.contentView = hostingView
         panel.setContentSize(hostingView.fittingSize)
-        panel.setFrameOrigin(
-            CaptureToolbarPlacement.origin(
-                selectionFrame: selectionFrame,
-                toolbarSize: hostingView.fittingSize,
-                visibleScreenFrame: screen.visibleFrame
-            )
-        )
+        place(below: selectionFrame, on: screen, avoiding: nil)
         panel.orderFrontRegardless()
     }
 
@@ -102,14 +107,19 @@ public final class CaptureToolbarPanelController {
         if let content = panel.contentView {
             panel.setContentSize(content.fittingSize)
         }
-        panel.setFrameOrigin(
-            CaptureToolbarPlacement.origin(
-                selectionFrame: selectionFrame,
-                toolbarSize: panel.frame.size,
-                visibleScreenFrame: screen.visibleFrame,
-                avoiding: resultBox
-            )
+        place(below: selectionFrame, on: screen, avoiding: resultBox)
+    }
+
+    private func place(below selectionFrame: CGRect, on screen: NSScreen, avoiding resultBox: CGRect?) {
+        let origin = CaptureToolbarPlacement.origin(
+            selectionFrame: selectionFrame,
+            toolbarSize: panel.frame.size,
+            visibleScreenFrame: screen.visibleFrame,
+            avoiding: resultBox
         )
+        panel.setFrameOrigin(origin)
+        toolbarPanel.opensMenusUpward = origin.y >= selectionFrame.maxY
+        panel.invalidateShadow()
     }
 
     /// Keeps the toolbar in front of a result box at the same level.
@@ -122,6 +132,8 @@ public final class CaptureToolbarPanelController {
     public func suspend() {
         guard panel.isVisible else { return }
         isSuspended = true
+        // An open menu would come back with the toolbar.
+        for case let menu as CaptureToolbarMenuPanel in panel.childWindows ?? [] { menu.onClose?() }
         panel.orderOut(nil)
     }
 

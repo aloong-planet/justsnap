@@ -194,9 +194,9 @@ func resultBoxText() -> String? {
 @MainActor
 func clickResultBoxButton(_ window: NSWindow, fromEnd index: Int) throws {
     let bounds = try requireFixture(window.contentView).bounds
-    let step = JustSnapUIConstants.toolbarControlHeight + JustSnapUIConstants.toolbarControlGap
+    let step = CaptureResultBoxMetrics.controlHeight + CaptureResultBoxMetrics.controlGap
     try click(window, at: NSPoint(
-        x: bounds.maxX - 6 - JustSnapUIConstants.toolbarControlHeight / 2 - CGFloat(index) * step,
+        x: bounds.maxX - 6 - CaptureResultBoxMetrics.controlHeight / 2 - CGFloat(index) * step,
         y: bounds.maxY - CaptureResultBoxMetrics.headerHeight / 2
     ))
     pumpNativeEvents(window)
@@ -240,12 +240,13 @@ func translateLabelInk(_ toolbar: NSWindow) throws -> CGFloat {
 }
 
 /// Where the toolbar's operation controls end, counted from its right end: padding, the three icon boxes and
-/// their gaps, the divider and its gaps, then the annotation group and the divider before it.
+/// their gaps, the separator and its gaps, then the annotation group and the separator before it.
 func operationsRightEdge(in bounds: CGRect) -> CGFloat {
-    let size = JustSnapUIConstants.toolbarControlHeight
-    let gap = JustSnapUIConstants.toolbarControlGap
-    let annotationGroup = CaptureAnnotationToolbarMetrics.width() + gap + 1 + gap
-    return bounds.maxX - JustSnapUIConstants.toolbarPadding - 3 * size - 3 * gap - 1 - gap - annotationGroup
+    let size = CaptureToolbarMetrics.controlHeight
+    let gap = CaptureToolbarMetrics.controlGap
+    let separator = gap + CaptureToolbarMetrics.separatorWidth + gap
+    return bounds.maxX - CaptureToolbarMetrics.padding - 3 * size - 2 * gap - separator
+        - CaptureAnnotationToolbarMetrics.width() - separator
 }
 
 /// Opens the language list and presses a language's row where it renders.
@@ -532,8 +533,8 @@ func selectWindow(_ fixture: ApplicationFixture) async throws -> NSWindow {
 @MainActor
 func toolbarIconCenter(_ toolbar: NSWindow, fromEnd index: Int) throws -> NSPoint {
     let bounds = try requireFixture(toolbar.contentView).bounds
-    let lastCenter = bounds.maxX - JustSnapUIConstants.toolbarPadding - JustSnapUIConstants.toolbarControlHeight / 2
-    let step = JustSnapUIConstants.toolbarControlHeight + JustSnapUIConstants.toolbarControlGap
+    let lastCenter = bounds.maxX - CaptureToolbarMetrics.padding - CaptureToolbarMetrics.controlHeight / 2
+    let step = CaptureToolbarMetrics.controlHeight + CaptureToolbarMetrics.controlGap
     return NSPoint(x: lastCenter - CGFloat(index) * step, y: bounds.midY)
 }
 

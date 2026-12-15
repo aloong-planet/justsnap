@@ -360,7 +360,7 @@ public struct CaptureResultBoxView: View {
             }
             .frame(maxWidth: .infinity)
             .allowsHitTesting(false)
-            HStack(spacing: JustSnapUIConstants.toolbarControlGap) {
+            HStack(spacing: CaptureResultBoxMetrics.controlGap) {
                 iconButton(JustSnapStrings.copy, icon: .copy, enabled: presentation.canCopy) {
                     actions.onCopy(presentation.copyText)
                     copiedCount += 1
@@ -398,9 +398,9 @@ public struct CaptureResultBoxView: View {
                         .foregroundStyle(JustSnapTheme.secondaryText)
                 }
                 .padding(.horizontal, 6)
-                .frame(height: JustSnapUIConstants.toolbarControlHeight)
+                .frame(height: CaptureResultBoxMetrics.controlHeight)
             }
-            .buttonStyle(CaptureToolbarButtonStyle(kind: .field))
+            .buttonStyle(CaptureResultBoxButtonStyle(kind: .field))
             .accessibilityLabel(presentation.title)
             .unanimatedPopover(isPresented: $isTitleMenuPresented) {
                 TargetLanguageList(
@@ -462,13 +462,13 @@ public struct CaptureResultBoxView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(enabled ? JustSnapTheme.primaryText : JustSnapTheme.tertiaryText)
                 .padding(.horizontal, 9)
-                .frame(height: JustSnapUIConstants.toolbarControlHeight)
+                .frame(height: CaptureResultBoxMetrics.controlHeight)
                 .overlay {
                     RoundedRectangle(cornerRadius: JustSnapUIConstants.compactCornerRadius, style: .continuous)
                         .stroke(JustSnapTheme.border, lineWidth: 1)
                 }
         }
-        .buttonStyle(CaptureToolbarButtonStyle(kind: .field))
+        .buttonStyle(CaptureResultBoxButtonStyle(kind: .field))
         .disabled(!enabled)
     }
 
@@ -482,12 +482,12 @@ public struct CaptureResultBoxView: View {
             icon.image
                 .frame(width: 13, height: 13)
                 .frame(
-                    width: JustSnapUIConstants.toolbarControlHeight,
-                    height: JustSnapUIConstants.toolbarControlHeight
+                    width: CaptureResultBoxMetrics.controlHeight,
+                    height: CaptureResultBoxMetrics.controlHeight
                 )
                 .foregroundStyle(enabled ? JustSnapTheme.primaryText : JustSnapTheme.tertiaryText)
         }
-        .buttonStyle(CaptureToolbarButtonStyle(kind: .icon))
+        .buttonStyle(CaptureResultBoxButtonStyle(kind: .icon))
         .disabled(!enabled)
         .help(label)
         .accessibilityLabel(label)

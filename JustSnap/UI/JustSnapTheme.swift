@@ -32,10 +32,10 @@ enum JustSnapTheme {
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .white : .white
     })
     static let accentSoft = tint(.controlAccentColor, light: 0.09, dark: 0.18)
-    // Capture toolbar hover and press: the label colour laid over the control, so the state reads on the
-    // toolbar's material and on a white field alike, in both appearances.
-    static let toolbarHover = tint(.labelColor, light: 0.1, dark: 0.16)
-    static let toolbarPressed = tint(.labelColor, light: 0.16, dark: 0.24)
+    // Hover and press of the result box's buttons and the language list's rows: the label colour laid over the
+    // control, so the state reads on any surface, in both appearances.
+    static let controlHover = tint(.labelColor, light: 0.1, dark: 0.16)
+    static let controlPressed = tint(.labelColor, light: 0.16, dark: 0.24)
     // Provider identity tiles use the approved prototype palette, independent
     // of the user's action accent. Both foreground and surface follow appearance.
     static let providerMarkForeground = Color(nsColor: NSColor(name: nil) { appearance in
@@ -146,29 +146,205 @@ struct HistoryTypeButtonStyle: ButtonStyle {
     }
 }
 
-/// Capture toolbar buttons: icon buttons have no background until hovered; actions and the language
-/// field sit on the surface. Hover and press lay the toolbar hover colours over either, and the whole
-/// rounded box takes the press.
+/// The capture toolbar's palette, from the approved prototype. The toolbar floats over a screen dimmed with 48%
+/// black, so its surface is opaque: a material would take on the dimmed screen's grey.
+enum CaptureToolbarTheme {
+    static let lightSurface: UInt32 = 0xFCFCFD
+    static let darkSurface: UInt32 = 0x41454D
+    static let surface = color(light: lightSurface, dark: darkSurface)
+    static let outline = color(light: 0x161C26, lightAlpha: 0.14, dark: 0xFFFFFF, darkAlpha: 0.2)
+    static let ink = color(light: 0x262B33, dark: 0xF4F5F7)
+    static let secondaryInk = color(light: 0x565E6A, dark: 0xC9CED6)
+    static let disabledInk = color(light: 0xA7AEB8, dark: 0x838A95)
+    static let separator = color(light: 0x1E2632, lightAlpha: 0.14, dark: 0xFFFFFF, darkAlpha: 0.17)
+    static let hover = color(light: 0x263040, lightAlpha: 0.12, dark: 0xFFFFFF, darkAlpha: 0.17)
+    static let pressed = color(light: 0x263040, lightAlpha: 0.2, dark: 0xFFFFFF, darkAlpha: 0.26)
+    static let swatchLine = color(light: 0x161C26, lightAlpha: 0.2, dark: 0xFFFFFF, darkAlpha: 0.3)
+
+    // The colours below follow the system accent colour.
+
+    /// The selected tool or width, and the operation whose result box is showing.
+    static let selected = accented { accent, _ in (accent, 1) }
+    static let onSelected = accented { accent, _ in (CaptureToolbarAccent.content(on: accent), 1) }
+    static let onSelectedLine = accented { accent, _ in (CaptureToolbarAccent.content(on: accent), 0.34) }
+    static let onSelectedHover = accented { accent, _ in (CaptureToolbarAccent.content(on: accent), 0.18) }
+    /// The ring of the chosen colour.
+    static let ring = accented { accent, isDark in (CaptureToolbarAccent.ring(accent, isDark: isDark), 1) }
+    // Extract and Translate: a pale accent surface that deepens under the pointer.
+    static let operationInk = accented { accent, isDark in (CaptureToolbarAccent.operationInk(accent, isDark: isDark), 1) }
+    static let operationSurface = accented { accent, isDark in (accent, CaptureToolbarAccent.operationSurfaceAlpha(isDark: isDark)) }
+    static let operationHover = accented { accent, isDark in
+        isDark ? (CaptureToolbarAccent.lifted(accent), 0.2) : (accent, 0.13)
+    }
+    static let operationPressed = accented { accent, isDark in
+        isDark ? (CaptureToolbarAccent.lifted(accent), 0.4) : (accent, 0.24)
+    }
+
+    private static func color(light: UInt32, lightAlpha: CGFloat = 1, dark: UInt32, darkAlpha: CGFloat = 1) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            return ToolbarRGB(hex: isDark ? dark : light).nsColor(alpha: isDark ? darkAlpha : lightAlpha)
+        })
+    }
+
+    private static func accented(_ resolve: @escaping @Sendable (ToolbarRGB, Bool) -> (ToolbarRGB, CGFloat)) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            var accent = ToolbarRGB(hex: 0x007AFF)
+            appearance.performAsCurrentDrawingAppearance {
+                if let color = NSColor.controlAccentColor.usingColorSpace(.sRGB) {
+                    accent = ToolbarRGB(red: color.redComponent, green: color.greenComponent, blue: color.blueComponent)
+                }
+            }
+            let (color, alpha) = resolve(accent, appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+            return color.nsColor(alpha: alpha)
+        })
+    }
+}
+
+/// How the toolbar's accented colours stay readable whatever accent colour the user chose in System Settings:
+/// yellow takes neither white content nor its own colour as text.
+enum CaptureToolbarAccent {
+    private static let white = ToolbarRGB(hex: 0xFFFFFF)
+    private static let black = ToolbarRGB(hex: 0x000000)
+
+    static func operationSurfaceAlpha(isDark: Bool) -> CGFloat { isDark ? 0.26 : 0.11 }
+
+    /// Text and icons on a control filled with the accent: white, or the dark ink where the accent is too light.
+    static func content(on accent: ToolbarRGB) -> ToolbarRGB {
+        white.contrast(with: accent) >= 3 ? white : ToolbarRGB(hex: 0x262B33)
+    }
+
+    /// The accent for small marks and overlays on the dark surface.
+    static func lifted(_ accent: ToolbarRGB) -> ToolbarRGB { accent.mixed(with: white, 1 / 3) }
+
+    /// The label and icon of Extract and Translate: white on the dark surface; on the light one the accent,
+    /// darkened until it reads on the pale accent surface with enough left for the deeper hover.
+    static func operationInk(_ accent: ToolbarRGB, isDark: Bool) -> ToolbarRGB {
+        guard !isDark else { return white }
+        let background = ToolbarRGB(hex: CaptureToolbarTheme.lightSurface)
+            .mixed(with: accent, operationSurfaceAlpha(isDark: false))
+        return darkened(accent, against: background, contrast: 5.3)
+    }
+
+    static func ring(_ accent: ToolbarRGB, isDark: Bool) -> ToolbarRGB {
+        isDark ? lifted(accent)
+            : darkened(accent, against: ToolbarRGB(hex: CaptureToolbarTheme.lightSurface), contrast: 3)
+    }
+
+    /// The accent, or the least darker shade of it that reaches the contrast.
+    private static func darkened(_ accent: ToolbarRGB, against background: ToolbarRGB, contrast: CGFloat) -> ToolbarRGB {
+        let shades = stride(from: 0, through: 1, by: 0.02).lazy.map { accent.mixed(with: black, $0) }
+        return shades.first { $0.contrast(with: background) >= contrast } ?? black
+    }
+}
+
+/// An opaque sRGB colour, for mixing colours and measuring their contrast.
+struct ToolbarRGB: Equatable, Sendable {
+    var red: CGFloat
+    var green: CGFloat
+    var blue: CGFloat
+
+    init(red: CGFloat, green: CGFloat, blue: CGFloat) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
+
+    init(hex: UInt32) {
+        self.init(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255)
+    }
+
+    func mixed(with other: ToolbarRGB, _ amount: CGFloat) -> ToolbarRGB {
+        func mix(_ from: CGFloat, _ to: CGFloat) -> CGFloat { from + (to - from) * amount }
+        return ToolbarRGB(red: mix(red, other.red), green: mix(green, other.green), blue: mix(blue, other.blue))
+    }
+
+    /// The WCAG contrast ratio, from 1 to 21.
+    func contrast(with other: ToolbarRGB) -> CGFloat {
+        (max(luminance, other.luminance) + 0.05) / (min(luminance, other.luminance) + 0.05)
+    }
+
+    func nsColor(alpha: CGFloat) -> NSColor { NSColor(srgbRed: red, green: green, blue: blue, alpha: alpha) }
+
+    private var luminance: CGFloat {
+        func linear(_ value: CGFloat) -> CGFloat { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    }
+}
+
+/// What a capture toolbar button is drawn on: its colour at rest, and what the pointer and a press lay over it.
+/// The whole box takes the press.
 struct CaptureToolbarButtonStyle: ButtonStyle {
+    var rest = Color.clear
+    var hover = CaptureToolbarTheme.hover
+    var pressed = CaptureToolbarTheme.pressed
+    /// Zero for a part of a control that draws its own surface and corners.
+    var cornerRadius = CaptureToolbarMetrics.controlCornerRadius
+
+    /// A selected control looks the same under the pointer, so hovering never reads as another state.
+    static let selected = CaptureToolbarButtonStyle(rest: CaptureToolbarTheme.selected, hover: .clear, pressed: .clear)
+    /// The button whose menu is open.
+    static let open = CaptureToolbarButtonStyle(rest: CaptureToolbarTheme.pressed, hover: .clear, pressed: .clear)
+
+    func makeBody(configuration: Configuration) -> some View {
+        StyledLabel(configuration: configuration, style: self)
+    }
+
+    private struct StyledLabel: View {
+        let configuration: Configuration
+        let style: CaptureToolbarButtonStyle
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var isHovered = false
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous)
+            configuration.label
+                .background {
+                    ZStack {
+                        style.rest
+                        if isEnabled, configuration.isPressed {
+                            style.pressed
+                        } else if isEnabled, isHovered {
+                            style.hover
+                        }
+                    }
+                    .clipShape(shape)
+                }
+                .contentShape(shape)
+                .onHover { isHovered = $0 }
+        }
+    }
+}
+
+extension View {
+    /// The bar the toolbar's controls sit in, which its menus share.
+    func captureToolbarSurface() -> some View {
+        let shape = RoundedRectangle(cornerRadius: CaptureToolbarMetrics.cornerRadius, style: .continuous)
+        return padding(CaptureToolbarMetrics.padding)
+            .background(CaptureToolbarTheme.surface)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(CaptureToolbarTheme.outline, lineWidth: 1) }
+            .fixedSize()
+    }
+}
+
+/// The result box's buttons: icon buttons have no background until hovered; the others sit on the surface.
+/// Hover and press lay the hover colours over either, and the whole rounded box takes the press.
+struct CaptureResultBoxButtonStyle: ButtonStyle {
     enum Kind {
         case icon
         case field
-        /// A part of a control that draws its own surface and outline.
-        case part
     }
 
     let kind: Kind
-    /// The operation whose result box is showing (v1-core::REQ-013/AC-05).
-    var isCurrent = false
 
     func makeBody(configuration: Configuration) -> some View {
-        StyledLabel(configuration: configuration, kind: kind, isCurrent: isCurrent)
+        StyledLabel(configuration: configuration, kind: kind)
     }
 
     private struct StyledLabel: View {
         let configuration: Configuration
         let kind: Kind
-        let isCurrent: Bool
         @Environment(\.isEnabled) private var isEnabled
         @State private var isHovered = false
 
@@ -186,13 +362,10 @@ struct CaptureToolbarButtonStyle: ButtonStyle {
         @ViewBuilder private var background: some View {
             ZStack {
                 if case .field = kind { JustSnapTheme.surface }
-                if isCurrent {
-                    // Stays the same under the pointer, so hovering never reads as another state.
-                    JustSnapTheme.accent.opacity(0.14)
-                } else if isEnabled, configuration.isPressed {
-                    JustSnapTheme.toolbarPressed
+                if isEnabled, configuration.isPressed {
+                    JustSnapTheme.controlPressed
                 } else if isEnabled, isHovered {
-                    JustSnapTheme.toolbarHover
+                    JustSnapTheme.controlHover
                 }
             }
         }

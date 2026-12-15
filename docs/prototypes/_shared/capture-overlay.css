@@ -1,7 +1,8 @@
 /* Capture overlay shared block: colour tokens (light and dark) and the toolbar attached below a
    selection. Used by every capture-overlay prototype page; pages mount the toolbar with
-   data-shared-block="capture-toolbar" and fill it with window.CaptureToolbar.render. */
-:root {
+   data-shared-block="capture-toolbar" and fill it with window.CaptureToolbar.render. The --tb-* tokens are the
+   toolbar's own look, declared in both appearances even where the value is the same. */
+:root, [data-theme="light"] {
   color-scheme: light;
   --selection-border-width: 1px;
   --toolbar-gap: 4px;
@@ -23,8 +24,8 @@
   --accent-hover: #1f5fc4;
   --accent-soft: #e5efff;
   --on-accent: #ffffff;
-  --capture-border: #69a5ff;
-  --outside-mask: rgba(8, 13, 20, .54);
+  --capture-border: #007aff;
+  --outside-mask: rgba(0, 0, 0, .48);
   --traffic-red: #ff5f57;
   --traffic-yellow: #febc2e;
   --traffic-green: #28c840;
@@ -34,6 +35,37 @@
   --browser-line: rgba(36, 43, 52, .13);
   --article-ink: #32373e;
   --article-muted: #858c96;
+
+  /* Capture toolbar */
+  --tb-surface: #fcfcfd;
+  --tb-backdrop: none;
+  --tb-line: rgba(22, 28, 38, .14);
+  --tb-shadow: 0 10px 28px rgba(0, 0, 0, .34), 0 2px 6px rgba(0, 0, 0, .2);
+  --tb-ink: #262b33;
+  --tb-ink-secondary: #565e6a;
+  --tb-ink-disabled: #a7aeb8;
+  --tb-separator: rgba(30, 38, 50, .14);
+  --tb-op-ink: #005bc4;
+  --tb-op-surface: rgba(0, 122, 255, .11);
+  --tb-op-hover: rgba(0, 122, 255, .13);
+  --tb-op-pressed: rgba(0, 122, 255, .24);
+  --tb-hover: rgba(38, 48, 64, .12);
+  --tb-pressed: rgba(38, 48, 64, .2);
+  --tb-selected: #007aff;
+  --tb-selected-ink: #ffffff;
+  --tb-selected-split: rgba(255, 255, 255, .34);
+  --tb-selected-hover: rgba(255, 255, 255, .18);
+  --tb-ring: #007aff;
+  --tb-swatch-line: rgba(22, 28, 38, .2);
+  --tb-pad: 4px;
+  --tb-gap: 2px;
+  --tb-group-gap: 5px;
+  --tb-height: 28px;
+  --tb-radius: 11px;
+  --tb-control-radius: 7px;
+  --tb-separator-height: 16px;
+  --tb-swatch-box: 24px;
+  --tb-swatch-dot: 16px;
 }
 
 [data-theme="dark"] {
@@ -56,8 +88,8 @@
   --accent-hover: #82b2f8;
   --accent-soft: #293f60;
   --on-accent: #ffffff;
-  --capture-border: #86b7ff;
-  --outside-mask: rgba(2, 5, 9, .62);
+  --capture-border: #0a84ff;
+  --outside-mask: rgba(0, 0, 0, .48);
   --traffic-red: #ff5f57;
   --traffic-yellow: #febc2e;
   --traffic-green: #28c840;
@@ -67,9 +99,99 @@
   --browser-line: rgba(233, 237, 242, .12);
   --article-ink: #e8ebef;
   --article-muted: #969eaa;
+
+  /* Capture toolbar */
+  --tb-surface: #41454d;
+  --tb-backdrop: none;
+  --tb-line: rgba(255, 255, 255, .2);
+  --tb-shadow: 0 10px 28px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .3);
+  --tb-ink: #f4f5f7;
+  --tb-ink-secondary: #c9ced6;
+  --tb-ink-disabled: #838a95;
+  --tb-separator: rgba(255, 255, 255, .17);
+  --tb-op-ink: #ffffff;
+  --tb-op-surface: rgba(10, 132, 255, .26);
+  --tb-op-hover: rgba(90, 170, 255, .2);
+  --tb-op-pressed: rgba(90, 170, 255, .4);
+  --tb-hover: rgba(255, 255, 255, .17);
+  --tb-pressed: rgba(255, 255, 255, .26);
+  --tb-selected: #0a84ff;
+  --tb-selected-ink: #ffffff;
+  --tb-selected-split: rgba(255, 255, 255, .34);
+  --tb-selected-hover: rgba(255, 255, 255, .18);
+  --tb-ring: #5cadff;
+  --tb-swatch-line: rgba(255, 255, 255, .3);
+  --tb-pad: 4px;
+  --tb-gap: 2px;
+  --tb-group-gap: 5px;
+  --tb-height: 28px;
+  --tb-radius: 11px;
+  --tb-control-radius: 7px;
+  --tb-separator-height: 16px;
+  --tb-swatch-box: 24px;
+  --tb-swatch-dot: 16px;
 }
 
-.capture-toolbar { position: absolute; z-index: 14; left: 0; top: calc(100% + var(--selection-border-width) + var(--toolbar-gap)); display: flex; align-items: center; gap: 3px; padding: 3px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--text); background: var(--window); box-shadow: 0 14px 38px var(--shadow), 0 2px 8px var(--shadow-soft); backdrop-filter: blur(24px); }
+.capture-toolbar { position: absolute; z-index: 14; left: 0; top: calc(100% + var(--selection-border-width) + var(--toolbar-gap)); width: max-content; display: flex; align-items: center; gap: var(--tb-gap); padding: var(--tb-pad); border-radius: var(--tb-radius); color: var(--tb-ink); background: var(--tb-surface); box-shadow: 0 0 0 1px var(--tb-line), var(--tb-shadow); -webkit-backdrop-filter: var(--tb-backdrop); backdrop-filter: var(--tb-backdrop); font: 500 13px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; user-select: none; }
+
+/* The toolbar's controls. The result box's header has its own 25 px buttons below. */
+.tb-button { box-sizing: border-box; position: relative; height: var(--tb-height); flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin: 0; padding: 0; border: 0; border-radius: var(--tb-control-radius); color: var(--tb-ink); background: transparent; font: inherit; white-space: nowrap; cursor: default; }
+.tb-button.is-icon { width: var(--tb-height); }
+.tb-button.is-label { padding: 0 8px 0 7px; }
+.tb-button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.tb-button:hover { background: var(--tb-hover); }
+.tb-button:active { background: var(--tb-pressed); }
+.tb-button:disabled, .tb-button:disabled:hover { color: var(--tb-ink-disabled); background: transparent; }
+/* Written after hover and press so the selected state stays the same under the pointer. */
+.tb-button.is-selected, .tb-button.is-selected:hover, .tb-button.is-selected:active { color: var(--tb-selected-ink); background: var(--tb-selected); }
+
+/* Extract and Translate: the two operations stand out from the tools by the --tb-op-* colours. Translate and its
+   target language are one control: both parts sit on one surface, with a line between them under the pointer.
+   A disabled operation has no surface. */
+.tb-button.is-operation, .tb-split { background: var(--tb-op-surface); }
+.tb-button.is-operation { color: var(--tb-op-ink); font-weight: 600; }
+.tb-button.is-operation + .tb-split { margin-left: 2px; }
+.tb-split { box-sizing: border-box; height: var(--tb-height); flex: 0 0 auto; display: inline-flex; align-items: center; overflow: hidden; border-radius: var(--tb-control-radius); }
+.tb-split .tb-button { border-radius: 0; background: transparent; }
+.tb-split .tb-button.is-operation { padding-right: 4px; }
+.tb-button.is-language { gap: 3px; padding: 0 5px 0 4px; color: var(--tb-op-ink); font-size: 12px; }
+.tb-split-line { width: 1px; height: 100%; background: transparent; }
+.tb-split:has(.tb-button:enabled:hover) .tb-split-line { background: var(--tb-op-hover); }
+.tb-button.is-operation:hover { background: linear-gradient(var(--tb-op-hover) 0 0), var(--tb-op-surface); }
+.tb-button.is-operation:active { background: linear-gradient(var(--tb-op-pressed) 0 0), var(--tb-op-surface); }
+.tb-split .tb-button:hover { background: var(--tb-op-hover); }
+.tb-split .tb-button:active { background: var(--tb-op-pressed); }
+.tb-button.is-operation:disabled, .tb-split .tb-button.is-operation:disabled { color: var(--tb-ink-disabled); background: transparent; }
+.tb-split:has(.is-operation:disabled) { background: transparent; }
+.tb-split:has(.is-operation:disabled) .is-language { color: var(--tb-ink-secondary); }
+/* Written last so the selected state stays the same under the pointer. */
+.tb-button.is-operation.is-selected, .tb-button.is-operation.is-selected:hover, .tb-button.is-operation.is-selected:active, .tb-split.is-selected { color: var(--tb-selected-ink); background: var(--tb-selected); }
+.tb-split.is-selected .tb-button, .tb-split.is-selected .tb-button:hover, .tb-split.is-selected .tb-button:active { color: var(--tb-selected-ink); background: transparent; }
+.tb-split.is-selected .tb-button.is-language:hover { background: var(--tb-selected-hover); }
+.tb-split.is-selected .tb-split-line, .tb-split.is-selected:has(.tb-button:enabled:hover) .tb-split-line { background: var(--tb-selected-split); }
+
+.tb-separator { width: 1px; height: var(--tb-separator-height); flex: 0 0 auto; margin: 0 calc(var(--tb-group-gap) - var(--tb-gap)); background: var(--tb-separator); }
+.tb-button.is-swatch { width: var(--tb-swatch-box); }
+.tb-swatch { width: var(--tb-swatch-dot); height: var(--tb-swatch-dot); border-radius: 50%; box-shadow: inset 0 0 0 1px var(--tb-swatch-line); }
+.tb-button.is-swatch.is-chosen::after { content: ""; position: absolute; left: 0; top: calc(50% - var(--tb-swatch-box) / 2); width: var(--tb-swatch-box); height: var(--tb-swatch-box); box-sizing: border-box; border: 1.5px solid var(--tb-ring); border-radius: 50%; }
+/* The colour and width buttons: each shows the value in use and opens a menu of the others. */
+.tb-button.is-menu { gap: 5px; padding: 0 6px 0 7px; }
+.tb-button.is-menu .tb-symbol { color: var(--tb-ink-secondary); }
+.tb-button.is-menu.is-open { background: var(--tb-pressed); }
+.tb-stroke-box { width: 16px; display: flex; align-items: center; }
+.tb-stroke { width: 16px; flex: 0 0 auto; border-radius: 3px; background: currentColor; }
+.tb-menu { position: absolute; z-index: 1; width: max-content; display: flex; align-items: center; gap: var(--tb-gap); padding: var(--tb-pad); border-radius: var(--tb-radius); background: var(--tb-surface); box-shadow: 0 0 0 1px var(--tb-line), var(--tb-shadow); }
+.tb-menu[hidden] { display: none; }
+
+/* Library outlines at 16 px on their 24 unit grid; the app's SF Symbols as masks, in their own sizes. */
+.tb-glyph { width: 16px; height: 16px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tb-glyph.is-filled { fill: currentColor; stroke: none; }
+.tb-symbol { flex: 0 0 auto; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+.tb-symbol.is-extract { width: 16px; height: 13px; --icon: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAA0CAYAAAA62j4JAAAAAXNSR0IArs4c6QAAAGxlWElmTU0AKgAAAAgABAEaAAUAAAABAAAAPgEbAAUAAAABAAAARgEoAAMAAAABAAIAAIdpAAQAAAABAAAATgAAAAAAAAEgAAAAAQAAASAAAAABAAKgAgAEAAAAAQAAAECgAwAEAAAAAQAAADQAAAAAKPivZAAAAAlwSFlzAAAsSwAALEsBpT2WqQAAAa9JREFUaAXtmbtKRDEURa+KiDBooSCIYGltYWVhZ6WtX2JhYWNrJ+InWMgUFmIlih8hNjY24gtR8QEqPtYphyGHmcu9idF9YBeT5OTsrMmEhCkKhQiIwH8m0OMsfpa+LTTpjPntXTcYXEG7ZYyekfT9B/TCGgZDAHpDHbQPO305ddniB0KGPQC2dT5CiZm02w5eQw8hv94ZYDkNNB5KzqD9Fo/3GfiURREQAREQAREQgQQEvIvQKH6WUezH0DM1t9ExShqHVE/1GHqn9lSM1XtvgZkYBgI1+mmfDvRV2uwBaFZaqbvJ7A5/1F1KudHeGWBwFlHsM8De7/voCilEQAREQAREQAREoDYC3kXIis6h2BehKhdr/wwdoM8yk26QlOoxVGXdPW/x3g54JHHIS86obwyvthvawnsMnbSNzrPhAtt3IeveDpggaRXlfAZc438dnSKFCIiACIiACIiACLQQ8C5CNrAPjbRk1P/hlRL271DyWMLBE6ryYdLJXF/U3EEGP2lcUr0Tw3WNWYixeu8x9BbDgFMjdf1iHnPnqK5vODSv/f43kUIEREAEaifwAxjHAnSWupHGAAAAAElFTkSuQmCC); }
+.tb-symbol.is-translate { width: 15px; height: 17px; --icon: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAABECAYAAADdjVbeAAAAAXNSR0IArs4c6QAAAGxlWElmTU0AKgAAAAgABAEaAAUAAAABAAAAPgEbAAUAAAABAAAARgEoAAMAAAABAAIAAIdpAAQAAAABAAAATgAAAAAAAAEgAAAAAQAAASAAAAABAAKgAgAEAAAAAQAAADygAwAEAAAAAQAAAEQAAAAAIIbpiQAAAAlwSFlzAAAsSwAALEsBpT2WqQAABMtJREFUeAHtWkloFUEQ/Rr3DY0rSExAEQ8KKgrxEAkeXEBRghuKevIm4kFU8CLe9CARXFDRm1FRXNCISEAFL+4giqIJSFTiRuKSgEZjfC9OQ6Xn/98zf3qWD1NQv6uqe6rrdU9P1/T8TCaldATSEUhHIB2B5I5AH5+h9UX7GeCZ4FLwULBfH7ikYPqFK9vATeB74A5wKNQfXneCW8DdCWGCPwUuA1ul4fB2F5wUoHocnxHbPJuIzyUYrALPO2+cF9Cm9TcbTh5lcdQF208w1zCpHfywRwr3h/1NA/Ou02kfDLt0o1+9FheoUVRlHWwczdOi7gnkqIjPky3gTrCKieUHcGB6AA/S6X3oJY7XuAArULu12BjnZFWZq+Q2k4/KtcqT0Hk7J4FOZAmiIoutl8kEeGSv1plMo6bHqX5C59+1AEZpuks1AeZ6kcR1kyTiXixJj1fW9cgmwK4Lit0QN+CJGMBqsKc91MZgxwl4MwC8Ad8CN4NXgkOnuADzYXgA3M9BOBDlIfAARw+tiAvwWiAapqEaD32pZrOuxgV4k0DyVMjSLsz2xDgAT0X4lQ4E5uNcuyqZWQJ5rFMXShEHYDmL14DqNfi2g4776DpHDqWIGjD72yCQnHVkVVKVAyKa2hGjBrwAYZc5oTMtrHfkiyh/O/IslDxGCoWiBixn7zIQcQ2TWsE3e6T/P7KdMAcXowTMbahGhHxGyBR5sqJoPQT1GqpsVsooAa9CxEOcqL+gbNAQyBmfgLpFWr0VNUrA8ja9gOj/aAh+QL8ubLK9MAcTVWoXzIv56go0mS+alUOuFboSRysB5XIwU9CvwhZYjArwRkQqDwyZYJDzEfPrNeBj+Rr5rYvqlibgQsj6bR3FDFcBqTxcWwY93ynnQtTziwKJB+xMRV9RsUFRzLCcpWYEzWTjfR7mdiXPqgq9O+DGTWEDHowuuR0p4l7brZQcJZMRblGKmIpai9OaIxWdVq6APkLYZM4szC5RJiWTUFvtalGgIWzAXI+KuA4fK8VQMilhcqJosRKClmEDfisCPCJkk8ikRG5H0o/p2rz1YT+l96L352C+CV3KG4m7cg9Mz8Bc01fA2Uju7dnqXbawAXOm+KAqhHitac2bHoCufsO+pV0dxm1IAcc9A2H3X+wzzBcMX1TMgHnuJZMaAte/JroGo9CnNA/i5AcwvrfKFNLVkUUDtyJmX1uz+GzKYvNl4mNf8mHo3FelLSnyS1/IcjROChgvcfALRmDy0lES2uz3itSUmhFMLmIm1AbuytXAsv0v/A0Cl2p+z0NfrdkKVrPNXiO88bWPnUdNN9ChjIkHCerPcVZikc4pswP5dLbSiUcnBNYJljFt83it52bSOeUdnq+033AuXOrxTPHbjd/EI9/hm9++/bbnXq/TO91g0k2AOzQHvlM57fogqjzYU37GKMFraQLcqjmq0vQoVSY83Bkk8eFpla7Cm1w3HOXpVnvw56xei4d/P5Rn3kZvpn2Y+epBzUs79OPgO2Duw1FSJTrTk4wW2LaDedLJyQlE/CM2QclZTqrcgDhLAqF1Lq4pEsCcCHksHAg7QRfDTM8xofR6C7yAo6Pgj2DmzvySz3dp/s0oCfQNQXBt1yUhmDSGdATSEUhHwNoI/ANHDDO9zflMhgAAAABJRU5ErkJggg==); }
+.tb-symbol.is-chevron { width: 10px; height: 6px; --icon: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAYCAYAAACIhL/AAAAAAXNSR0IArs4c6QAAAGxlWElmTU0AKgAAAAgABAEaAAUAAAABAAAAPgEbAAUAAAABAAAARgEoAAMAAAABAAIAAIdpAAQAAAABAAAATgAAAAAAAAEgAAAAAQAAASAAAAABAAKgAgAEAAAAAQAAACigAwAEAAAAAQAAABgAAAAAuTx18QAAAAlwSFlzAAAsSwAALEsBpT2WqQAAAZxJREFUSA3tlM0rRVEUxZ/vJH+LkTIgRBhQDBiYvImRlJGRmUyMTKRIKaVkICUTE8Uf4H9gYIbkK9+/XVadV/u9++7Nu5e6u1b73nXWXmffc/Z7hUIe+Qn8zRPooq0h0FCD9urw7Ae9Sb2XKfz6wRm5PamRU9cCdwTkv+FoIqnbwMCMzkFbZFW0oAlJ2Jx5vwNrOlZcoNYXKp/CtcZyKRU38noA5Kd8VSqr7q0D2Y1jdgIX+2upsTnec/we4XpAouik6g7oS5WP4ZpjONaj3XF8nuEGYvi4Uvsl3wM1p3wIZ/MUFfZr3QKqU36BG44qrna9G+EDkLnyPpxdXaVYZ1F65Ve40UpFSdb6KHoC2kR5F86u0ItVSOmU3+DGPfFvcIOY2NxoM+VtOLvKMFZ40bqy/Z1MhqJaPI9gavOjTZU34dTkkrP+ATcNUokxdrE5UnPKa3CLDv8JVwSpxgS72TypuXLZmptJtbNgsymeba7KNWf8bKDP5NHmyubLa3I+k46cTYtwdpVhkwuOLlPKTvISXIO5TDvJN/+PJ/ANd0qbNWlF+JEAAAAASUVORK5CYII=); }
+.tb-symbol.is-close { width: 14px; height: 13px; --icon: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADgAAAA0CAYAAADfRPtlAAAAAXNSR0IArs4c6QAAAGxlWElmTU0AKgAAAAgABAEaAAUAAAABAAAAPgEbAAUAAAABAAAARgEoAAMAAAABAAIAAIdpAAQAAAABAAAATgAAAAAAAAEgAAAAAQAAASAAAAABAAKgAgAEAAAAAQAAADigAwAEAAAAAQAAADQAAAAAqlwuiQAAAAlwSFlzAAAsSwAALEsBpT2WqQAABCpJREFUaAXtmMlr1VAUh9WqRbS2TtRaVxYccASluisoSAVXgv4Hoi4qVRQr6kr/BgXRjQOKA61DHbC4qdCtCynFhQiti6JFxaFq6/D9Hp5ye8kb85K8Qg58Ly83uSfnd8+dkmnTUktbIG2BtAXSFii9BaryVN3E9T3/7xnm+DfP/VFfnsUDdkMLvIOvULLJ0W+QKB1PQDUkZXU8+D4oHjECjVCydVHTnNkxKZES1x0QT1vJ6qh4McDhd8raYTbEZfN50C34BdbQdtwXJogVVB4KcGoia8I4L7DuUu7LJq6Ha6GGzAwcbACJtLFoLSeRHTAPojKJ6wQ/czp/DosgtJnIATz5Ikcpi0pkLnEPeK7ETYeymESuhbhE5hO3gFjKJs5aSOtlM7wGP5MfKTsCYburgq6H66AhYMNBxzF4AsshMitEpFq/FJO4NZCYOAvaFalWdVtZmTwLxYo0cVp3/cxpnD+GSDOH/0lmIl9S6ov8TFkxIl1xEuM2mM7vQqzieF7GJHIzhBFp4rQUZBO3LPO0hH60yLZCP4yD2/qDnB+DxRBkEtcEl0Fd2637g3N1y/Wg+xK1QkRq8nBNQe+AihdnQbsif1LoZkOZPA8m0sQpQ37mNH4rJnPEMslMZC+lvsgPlEmkNgvKnEToPc5tCIm7BhXRLYkj0CSyBbKJ7OHaC8gmbhXXEh9zxJDTtJvZD6/AX0K+UCbczGndk/BdUAVTwnKJnPLiLAMSeQDewB9whem/umkfRJ45vSlEYd9wOgx6d8tmo1wYBG3eI7Mo+r0miu3QBpoVgz5vqKwW5oKyrJl2Spitc4+I1p8t1VX97jpC2QWwdZK/5bVyZ7CJ8A7BTtDHIjN1x7egWVTj04bGHP43gBZ9vWtqVq1YW01kl8DfodhSsJdrByFoCdF3n+NQ7KsWVeIxiesEX5x2KO465y4h/o5HIs9BxYk0ceqG7nJg269Wyt2hYCJ7KfdFqk5Ficwl7irBrgQbb/ydMIlsgYoWuYQAr4DWPDdzep/TLLoOcu0tq7mu7PbDOLg+1NWPghoiEavnqWHEWdCFiKyxm+M6Stwd8DOnMVhI5vw4XZH+Bl2ZPAmxiTRx2oK5XUribkO+bsktgWYig77xyHcsIvOJayCQXGMuUJlTKJFbIBGR6iI3wM+culQ3NEI5bCZOtoJ2Nf4XdG0Y2iFob0tx6VZL1TjEWYSFiFS2y2LaT94DP3M6fwjlyhyuJlk+kR3cHVqkXmW6wJ1M9F/iVB6VOFxnzEQOcOZ3V8Uhke4OKVOpmJ9T3JxNXF0xjkLcK5GamYNE6tVrWwjfmc97vsBnOFwYxmkJdbXV2whD4MdzuAR/E1VOew6TEGfBBIlUBpvthmzHXH24j0pjIEc3Qa31CZIwZe49aMLTxKfvPWfgKaSWtkDaAhXcAv8Ahw3n5+Ca9A4AAAAASUVORK5CYII=); }
+.tb-symbol.is-copy { width: 16px; height: 18px; --icon: url(data:image/png;base64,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); }
 
 .tool-button, .action-button { height: 25px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border-radius: 6px; white-space: nowrap; }
 .tool-button { width: 25px; padding: 0; border: 1px solid transparent; color: var(--text-secondary); background: transparent; }

@@ -39,7 +39,7 @@ extension ProviderApplicationTests {
     @MainActor
     private static func drawBlueRectangle(overlay: NSWindow, toolbar: NSWindow) async throws {
         try await pressAnnotationControl(.tool(.rectangle), in: toolbar)
-        try await pressAnnotationControl(.color(.blue), in: toolbar)
+        try await chooseColor(.blue, in: toolbar)
         try drag(overlay, from: NSPoint(x: 150, y: 230), to: NSPoint(x: 250, y: 270))
         pumpNativeEvents(overlay)
     }
@@ -94,7 +94,7 @@ extension ProviderApplicationTests {
         try await withAnnotationFixture { fixture, _, _ in
             let (overlay, toolbar) = try await completeSelection(fixture)
             try await pressAnnotationControl(.tool(.text), in: toolbar)
-            try await pressAnnotationControl(.color(.blue), in: toolbar)
+            try await chooseColor(.blue, in: toolbar)
             // The input opens at (120, 290), 20 points in and 10 down from the selection's top left; a T of 16 points
             // (the default width) is 22 pixels across and 23 tall at 2 pixels per point.
             try click(overlay, at: NSPoint(x: 120, y: 290))
@@ -294,6 +294,41 @@ extension ProviderApplicationTests {
         }
     }
 
+    // capture-annotation::REQ-001/AC-04
+    @Test("the width chosen in its menu is the width of the next annotation")
+    func chosenWidthIsDrawn() async throws {
+        try await withAnnotationFixture { fixture, _, _ in
+            let (overlay, toolbar) = try await completeSelection(fixture)
+            try await chooseFromMenu(.strokeWidth, at: 5, itemWidth: CaptureToolbarMetrics.controlHeight, in: toolbar)
+            try await Self.drawBlueRectangle(overlay: overlay, toolbar: toolbar)
+
+            try click(toolbar, at: try toolbarIconCenter(toolbar, fromEnd: 2))
+            try await eventually { fixture.clipboard.written.count == 1 }
+
+            let png = try PNGPixels(png: try #require(fixture.clipboard.written.last))
+            // 6 points are 12 pixels, half of them on each side of column 100.
+            #expect(png.columns(at: 100, matching: Self.blue, in: 80..<120) == Array(94...105))
+        }
+    }
+
+    // capture-annotation::REQ-001/AC-07
+    @Test("Esc with a menu open closes the menu and keeps the capture; the next Esc leaves it")
+    func escapeClosesAnOpenMenuFirst() async throws {
+        try await withAnnotationFixture { fixture, _, _ in
+            let (_, toolbar) = try await completeSelection(fixture)
+            try await pressAnnotationControl(.color, in: toolbar)
+            let menu = try #require(toolbar.childWindows?.first { $0.isVisible })
+
+            try pressEscapeThroughApplication()
+            try await eventually { !menu.isVisible }
+            await settleToolbarAction(toolbar)
+            #expect(try mainScreenOverlay() != nil && captureToolbar() != nil, "the capture is still there")
+
+            try pressEscapeThroughApplication()
+            try await eventually { try mainScreenOverlay() == nil && captureToolbar() == nil }
+        }
+    }
+
     // The failure mode "Extract or Translate is pressed while a text input is open".
     @Test("Extract and Translate leave an open text input open with its text, and the model gets the Capture", arguments: ["Extract", "Translate"])
     func operationsLeaveAnOpenTextInputOpen(operation: String) async throws {
@@ -411,16 +446,37 @@ private func expectedCapture(of selection: CGRect, on display: FrozenCaptureDisp
 private func pressAnnotationControl(_ item: CaptureAnnotationToolbarItem, in toolbar: NSWindow) async throws {
     pumpNativeEvents(toolbar)
     let bounds = try requireFixture(toolbar.contentView).bounds
-    let gap = JustSnapUIConstants.toolbarControlGap
+    let gap = CaptureToolbarMetrics.controlGap
     let items = CaptureAnnotationToolbarItem.group
     let index = try requireFixture(items.firstIndex(of: item))
-    let groupLeft = operationsRightEdge(in: bounds) + gap + 1 + gap
+    let groupLeft = operationsRightEdge(in: bounds) + gap + CaptureToolbarMetrics.separatorWidth + gap
     let before = items[..<index].map { CaptureAnnotationToolbarMetrics.width(of: $0) + gap }.reduce(0, +)
     try click(toolbar, at: NSPoint(
         x: groupLeft + before + CaptureAnnotationToolbarMetrics.width(of: item) / 2,
         y: bounds.midY
     ))
     await settleToolbarAction(toolbar)
+}
+
+/// Opens the colour menu and presses a colour where it renders.
+@MainActor
+private func chooseColor(_ color: CaptureAnnotationColor, in toolbar: NSWindow) async throws {
+    let index = try requireFixture(CaptureAnnotationColor.allCases.firstIndex(of: color))
+    try await chooseFromMenu(.color, at: index, itemWidth: CaptureAnnotationToolbarMetrics.swatchWidth, in: toolbar)
+}
+
+/// Opens the menu of a toolbar button and presses its item `index`, counted from the menu's left end.
+@MainActor
+private func chooseFromMenu(
+    _ button: CaptureAnnotationToolbarItem, at index: Int, itemWidth: CGFloat, in toolbar: NSWindow
+) async throws {
+    try await pressAnnotationControl(button, in: toolbar)
+    let menu = try requireFixture(toolbar.childWindows?.first { $0.isVisible })
+    let x = CaptureToolbarMetrics.padding + (CGFloat(index) + 0.5) * itemWidth + CGFloat(index) * CaptureToolbarMetrics.controlGap
+    pumpNativeEvents(menu)
+    try click(menu, at: NSPoint(x: x, y: try requireFixture(menu.contentView).bounds.midY))
+    await settleToolbarAction(toolbar)
+    try await eventually { !menu.isVisible }
 }
 
 /// A command-key press, delivered as the application delivers it: through `NSApp` to the key window.

@@ -34,7 +34,8 @@
 "capture.annotation.blur" = "模糊";
 "capture.annotation.text" = "文字";
 "capture.annotation.number" = "序号";
-"capture.annotation.strokeWidth" = "粗细";
+"capture.annotation.color" = "颜色：%@";
+"capture.annotation.strokeWidth" = "粗细：%@";
 "capture.annotation.undo" = "撤销";
 "capture.annotation.redo" = "重做";
 "capture.annotation.color.red" = "红色";

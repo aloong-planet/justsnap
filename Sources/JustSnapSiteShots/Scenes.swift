@@ -51,6 +51,8 @@ private func captureToolbar(_ locale: ShotLocale, current: WorkspaceOperationKin
         onSave: {},
         onCancel: {}
     )
+    // In the app the toolbar's window draws its shadow.
+    .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
 }
 
 /// The result box of the app at the place a capture puts it: the display's right edge, inset 12pt.

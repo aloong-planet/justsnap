@@ -839,7 +839,7 @@ struct CaptureResultBoxWindowTests {
 
             try pressBodyRetry(panel)
             let header = NSPoint(
-                x: panel.frame.width - 6 - 12.5 - JustSnapUIConstants.toolbarControlHeight - JustSnapUIConstants.toolbarControlGap,
+                x: panel.frame.width - 6 - 12.5 - CaptureResultBoxMetrics.controlHeight - CaptureResultBoxMetrics.controlGap,
                 y: panel.frame.height - CaptureResultBoxMetrics.headerHeight / 2
             )
             try send(.leftMouseDown, at: header, to: panel)
@@ -878,9 +878,9 @@ struct CaptureResultBoxWindowTests {
         defer { controller.reset() }
         let content = try #require(panel.contentView)
         func icon(fromEnd index: CGFloat) -> CGRect {
-            let step = JustSnapUIConstants.toolbarControlHeight + JustSnapUIConstants.toolbarControlGap
+            let step = CaptureResultBoxMetrics.controlHeight + CaptureResultBoxMetrics.controlGap
             let inWindow = NSPoint(
-                x: panel.frame.width - 6 - JustSnapUIConstants.toolbarControlHeight / 2 - index * step,
+                x: panel.frame.width - 6 - CaptureResultBoxMetrics.controlHeight / 2 - index * step,
                 y: panel.frame.height - CaptureResultBoxMetrics.headerHeight / 2
             )
             let center = content.convert(inWindow, from: nil)
@@ -922,7 +922,7 @@ struct CaptureResultBoxWindowTests {
             let content = try #require(panel.contentView)
             #expect(try !recognizedText(in: content).contains("Copied"))
             let copy = NSPoint(
-                x: panel.frame.width - 6 - 12.5 - 2 * (JustSnapUIConstants.toolbarControlHeight + JustSnapUIConstants.toolbarControlGap),
+                x: panel.frame.width - 6 - 12.5 - 2 * (CaptureResultBoxMetrics.controlHeight + CaptureResultBoxMetrics.controlGap),
                 y: panel.frame.height - CaptureResultBoxMetrics.headerHeight / 2
             )
 
@@ -1017,7 +1017,7 @@ struct CaptureResultBoxWindowTests {
         defer { controller.reset() }
         let y = panel.frame.height - CaptureResultBoxMetrics.headerHeight / 2
         func button(fromEnd index: CGFloat) -> NSPoint {
-            NSPoint(x: panel.frame.width - 6 - 12.5 - index * (JustSnapUIConstants.toolbarControlHeight + JustSnapUIConstants.toolbarControlGap), y: y)
+            NSPoint(x: panel.frame.width - 6 - 12.5 - index * (CaptureResultBoxMetrics.controlHeight + CaptureResultBoxMetrics.controlGap), y: y)
         }
         func press(_ point: NSPoint) throws {
             try send(.leftMouseDown, at: point, to: panel)
