@@ -116,6 +116,16 @@ case "$architecture" in
         ;;
 esac
 
+# macOS draws an app as the SDK version in its executable says: an older one gives the windows and controls of an older
+# macOS, and nothing else fails.
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+expected_sdk="$(/usr/bin/xcrun --sdk macosx --show-sdk-version)"
+actual_sdk="$(/usr/bin/xcrun vtool -show-build "$executable" | /usr/bin/awk '$1 == "sdk" { print $2 }')"
+if [[ "$actual_sdk" != "$expected_sdk" ]]; then
+    echo "Unexpected SDK version in the executable: expected '$expected_sdk', got '$actual_sdk'" >&2
+    exit 1
+fi
+
 /usr/bin/otool -L "$executable" | /usr/bin/grep -Fq '@rpath/Sparkle.framework/'
 /usr/bin/codesign --verify --deep --strict --verbose=2 "$app"
 
