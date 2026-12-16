@@ -784,16 +784,17 @@ final class JustSnapApplicationModel: ObservableObject {
         for task in credentialTasks.values { task.cancel() }
         credentialTasks.removeAll()
         credentialEditor.terminate()
-        providerObservationTask?.cancel()
-        activityObservationTask?.cancel()
         return true
     }
 
     /// Final resource release after termination has been committed, not during
-    /// preparation (which is also used before an update installation attempt).
+    /// preparation (which is also used before an update installation attempt, and
+    /// the app stays open when that attempt fails).
     func stop() {
         historyImageLoadGeneration = nil
         dependencies.displayMonitor.stop()
+        providerObservationTask?.cancel()
+        activityObservationTask?.cancel()
         cleanupTask?.cancel()
         cleanupTask = nil
         shortcutCoordinator?.unregister()
