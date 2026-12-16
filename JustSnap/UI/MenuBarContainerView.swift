@@ -8,6 +8,7 @@ public struct MenuBarCallbacks {
     public let onNavigate: (ManagementCenterDestination) -> Void
     public let onCheckUpdates: () -> Void
     public let onDownloadUpdate: () -> Void
+    public let onInstallUpdate: () -> Void
     public let onOpenUpdateInformation: (URL) -> Void
     public let onTargetLanguageChange: (String) -> Void
 
@@ -18,6 +19,7 @@ public struct MenuBarCallbacks {
         onNavigate: @escaping (ManagementCenterDestination) -> Void,
         onCheckUpdates: @escaping () -> Void,
         onDownloadUpdate: @escaping () -> Void = {},
+        onInstallUpdate: @escaping () -> Void = {},
         onOpenUpdateInformation: @escaping (URL) -> Void = { _ in },
         onTargetLanguageChange: @escaping (String) -> Void = { _ in }
     ) {
@@ -27,6 +29,7 @@ public struct MenuBarCallbacks {
         self.onNavigate = onNavigate
         self.onCheckUpdates = onCheckUpdates
         self.onDownloadUpdate = onDownloadUpdate
+        self.onInstallUpdate = onInstallUpdate
         self.onOpenUpdateInformation = onOpenUpdateInformation
         self.onTargetLanguageChange = onTargetLanguageChange
     }
@@ -78,6 +81,7 @@ public struct MenuBarContainerView: View {
             onNavigate: callbacks.onNavigate,
             onCheckUpdates: callbacks.onCheckUpdates,
             onDownloadUpdate: callbacks.onDownloadUpdate,
+            onInstallUpdate: callbacks.onInstallUpdate,
             onOpenUpdateInformation: callbacks.onOpenUpdateInformation,
             onTargetLanguageChange: callbacks.onTargetLanguageChange
         )

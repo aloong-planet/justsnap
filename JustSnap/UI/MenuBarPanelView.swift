@@ -218,6 +218,7 @@ public struct MenuBarPanelView: View {
     private let onNavigate: (ManagementCenterDestination) -> Void
     private let onCheckUpdates: () -> Void
     private let onDownloadUpdate: () -> Void
+    private let onInstallUpdate: () -> Void
     private let onOpenUpdateInformation: (URL) -> Void
     private let onTargetLanguageChange: (String) -> Void
     @State private var isLanguageListPresented = false
@@ -236,6 +237,7 @@ public struct MenuBarPanelView: View {
         onNavigate: @escaping (ManagementCenterDestination) -> Void,
         onCheckUpdates: @escaping () -> Void,
         onDownloadUpdate: @escaping () -> Void = {},
+        onInstallUpdate: @escaping () -> Void = {},
         onOpenUpdateInformation: @escaping (URL) -> Void = { _ in },
         onTargetLanguageChange: @escaping (String) -> Void = { _ in }
     ) {
@@ -250,6 +252,7 @@ public struct MenuBarPanelView: View {
         self.onNavigate = onNavigate
         self.onCheckUpdates = onCheckUpdates
         self.onDownloadUpdate = onDownloadUpdate
+        self.onInstallUpdate = onInstallUpdate
         self.onOpenUpdateInformation = onOpenUpdateInformation
         self.targetLanguageCode = targetLanguageCode
         self.targetLanguages = targetLanguages
@@ -455,8 +458,10 @@ public struct MenuBarPanelView: View {
                 Button(JustSnapStrings.updateDownload, action: onDownloadUpdate)
                     .buttonStyle(.bordered)
             case .readyToInstall:
-                Button(JustSnapStrings.updateView) { onNavigate(.settings) }
+                // The short label fits the panel; the help says that the app restarts.
+                Button(JustSnapStrings.updateInstall, action: onInstallUpdate)
                     .buttonStyle(.bordered)
+                    .help(JustSnapStrings.updateInstallNow)
             default:
                 EmptyView()
             }

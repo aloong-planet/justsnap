@@ -81,6 +81,64 @@ extension ProviderApplicationTests {
         }
     }
 
+    // v1-core §12: the panel's Update button installs at once, without going through General settings.
+    @Test
+    func thePanelsUpdateButtonInstallsTheDownloadedUpdate() async throws {
+        try await withFixture { fixture in
+            try await fixture.withModel { model in
+                let updates = try #require(fixture.updates)
+                await updates.allowInstalls()
+                await updates.send(.readyToInstall(AvailableUpdateVersion(version: "2", displayVersion: "2.0")))
+                var panelCloses = 0
+                model.onCloseMenuPanel = { panelCloses += 1 }
+                var destinations: [ManagementCenterDestination] = []
+                model.onNavigate = { destinations.append($0) }
+                let hosting = NSHostingView(rootView: model.menuView())
+                hosting.frame = NSRect(x: 0, y: 0, width: MenuBarPanelMetrics.width, height: 420)
+                let window = NSWindow(
+                    contentRect: hosting.frame, styleMask: .borderless, backing: .buffered, defer: false
+                )
+                window.contentView = hosting
+                window.orderFront(nil)
+                defer { window.orderOut(nil) }
+                pumpNativeEvents(window)
+
+                try clickText("Update", in: window)
+                try await eventually { await updates.installs > 0 }
+
+                #expect(await updates.installs == 1)
+                #expect(panelCloses == 1)
+                #expect(destinations.isEmpty)
+            }
+        }
+    }
+
+    // v1-core §12: the panel is closed when an installation it started fails, so General settings says why.
+    @Test
+    func aFailedInstallationOpensGeneralSettings() async throws {
+        try await withFixture { fixture in
+            try await fixture.withModel { model in
+                let updates = try #require(fixture.updates)
+                var destinations: [ManagementCenterDestination] = []
+                model.onNavigate = { destinations.append($0) }
+
+                await updates.send(.failed(.check, code: "updater_failed"))
+                #expect(destinations.isEmpty)
+
+                // The updater refuses to start.
+                await updates.send(.readyToInstall(AvailableUpdateVersion(version: "2", displayVersion: "2.0")))
+                model.menuView().callbacks.onInstallUpdate()
+                try await eventually { !destinations.isEmpty }
+                #expect(destinations == [.settings])
+                #expect(model.settings.updateState == .failed(.install, code: "install_start_failed"))
+
+                // It started and failed later.
+                await updates.send(.failed(.install, code: "updater_failed", message: "No permission"))
+                #expect(destinations == [.settings, .settings])
+            }
+        }
+    }
+
     @Test
     func launchAtLoginSwitchFollowsTheSystemRegistration() async throws {
         try await withFixture { fixture in

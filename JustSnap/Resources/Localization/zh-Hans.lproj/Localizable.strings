@@ -294,14 +294,14 @@
 "update.check" = "检查更新";
 "update.retry" = "重新检查";
 "update.download" = "下载";
-"update.view" = "查看";
+"update.install" = "更新";
 "update.installNow" = "立即重启并更新";
 "update.availableTitleFormat" = "发现随译 %@";
 "update.downloadingTitleFormat" = "正在下载随译 %@…";
 "update.readyTitleFormat" = "随译 %@ 已下载";
 "update.availableMenuDetail" = "有新版本可供下载。";
 "update.downloadingMenuDetail" = "完成后会自动更新此状态。";
-"update.readyMenuDetail" = "将在退出时安装，不会中断当前任务。";
+"update.readyMenuDetail" = "可以现在更新，或在退出时自动安装。";
 "update.availableDetail" = "查看新版本后，由你决定何时下载。";
 "update.downloadingDetail" = "下载完成后，这里的状态会自动更新。";
 "update.readyDetail" = "将在退出时安装，不会中断当前截图或模型任务。";

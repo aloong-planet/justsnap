@@ -550,7 +550,13 @@ actor FixtureUpdates: UpdateDriving {
     func setAutomaticallyChecks(_ enabled: Bool) {}
     func checkForUpdates() throws { throw FixtureError.unexpectedOperation }
     func beginDownload() throws { throw FixtureError.unexpectedOperation }
-    func installNow() throws { throw FixtureError.unexpectedOperation }
+    private(set) var installs = 0
+    private var installsSucceed = false
+    func allowInstalls() { installsSucceed = true }
+    func installNow() throws {
+        guard installsSucceed else { throw FixtureError.unexpectedOperation }
+        installs += 1
+    }
 }
 
 @MainActor
