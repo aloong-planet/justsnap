@@ -139,6 +139,37 @@ extension ProviderApplicationTests {
         }
     }
 
+    // The app prepares to quit before it installs, and stays open when the installation fails. Windowless.
+    @Test
+    func theProviderPageFollowsChangesAfterAFailedInstallation() async throws {
+        try await withFixture { fixture in
+            fixture.permissionGranted = true
+            try await saveStaleProviders(in: fixture, [.deepSeek])
+            await fixture.http.listModels(["fixture-vision", "fixture-new"])
+            try await fixture.withModel { model in
+                let updates = try #require(fixture.updates)
+                await updates.send(.readyToInstall(AvailableUpdateVersion(version: "2", displayVersion: "2.0")))
+                model.menuView().callbacks.onInstallUpdate()
+                try await eventually { model.updateState == .failed(.install, code: "install_start_failed") }
+
+                // The list that opening the card refreshes.
+                model.providerSettingsConfiguration().onOpenProviderCard(.deepSeek)
+                try await eventually {
+                    model.providerSnapshot.availableModelIDs == ["fixture-vision", "fixture-new"]
+                        && model.providerSnapshot.refreshingProvider == nil
+                }
+
+                // v1-core failure mode 31: a capture makes the page read-only until it ends.
+                await fixture.capture.allowSuspendedCapture()
+                try fixture.shortcuts.fire()
+                try await eventually { await fixture.capture.requests == 1 }
+                try await eventually { model.providerSnapshot.blocksConfigurationChanges }
+                await fixture.capture.release()
+                try await eventually { !model.providerSnapshot.blocksConfigurationChanges }
+            }
+        }
+    }
+
     @Test
     func launchAtLoginSwitchFollowsTheSystemRegistration() async throws {
         try await withFixture { fixture in
