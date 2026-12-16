@@ -81,6 +81,33 @@ extension ProviderApplicationTests {
         }
     }
 
+    // v1-core §12: General settings shows the running version in every state of an update.
+    @Test(arguments: [
+        UpdateLifecycleState.idle,
+        .available(AvailableUpdateVersion(version: "2", displayVersion: "2.0")),
+        .failed(.check, code: "updater_failed"),
+    ])
+    func generalSettingsShowsTheRunningVersion(state: UpdateLifecycleState) async throws {
+        try await withFixture { fixture in
+            try await fixture.withModel { _ in
+                let hosting = NSHostingView(rootView: ManagementCenterView(
+                    destination: .settings, records: [],
+                    settings: GeneralSettingsSnapshot(updateState: state, appVersion: "7.8.9")
+                ))
+                hosting.appearance = NSAppearance(named: .aqua)
+                hosting.frame = NSRect(x: 0, y: 0, width: 1080, height: 1100)
+                let window = NSWindow(
+                    contentRect: hosting.frame, styleMask: .borderless, backing: .buffered, defer: false
+                )
+                window.isReleasedWhenClosed = false
+                window.contentView = hosting
+                defer { window.contentView = nil; window.close() }
+                let text = try renderedText(in: window)
+                #expect(text.contains("Current Version") && text.contains("7.8.9"), "\(text)")
+            }
+        }
+    }
+
     // v1-core §12: the panel's Update button installs at once, without going through General settings.
     @Test
     func thePanelsUpdateButtonInstallsTheDownloadedUpdate() async throws {

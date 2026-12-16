@@ -287,6 +287,7 @@
 "settings.loginItem.hint" = "登录这台 Mac 后在菜单栏中启动随译。";
 "settings.loginItem.approval" = "需要在系统设置的“登录项”中允许 JustSnap。";
 "update.section" = "软件更新";
+"update.installedVersion" = "当前版本";
 "update.automaticChecks" = "自动检查更新";
 "update.automaticChecksHint" = "固定每 6 小时检查一次稳定版本；发现新版本后提醒，由你决定是否下载。";
 "update.current" = "随译已是最新版本";

@@ -287,6 +287,7 @@
 "settings.loginItem.hint" = "Start JustSnap in the menu bar after you log in to this Mac.";
 "settings.loginItem.approval" = "Allow JustSnap in Login Items in System Settings.";
 "update.section" = "Software Update";
+"update.installedVersion" = "Current Version";
 "update.automaticChecks" = "Automatically Check for Updates";
 "update.automaticChecksHint" = "Check stable releases every 6 hours. JustSnap tells you when one is available, and you choose whether to download it.";
 "update.current" = "JustSnap is up to date";

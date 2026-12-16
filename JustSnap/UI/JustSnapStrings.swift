@@ -284,6 +284,7 @@ enum JustSnapStrings {
     static var loginItemHint: String { localized("settings.loginItem.hint") }
     static var loginItemApproval: String { localized("settings.loginItem.approval") }
     static var updateSection: String { localized("update.section") }
+    static var updateInstalledVersion: String { localized("update.installedVersion") }
     static var updateAutomaticChecks: String { localized("update.automaticChecks") }
     static var updateAutomaticChecksHint: String { localized("update.automaticChecksHint") }
     static var updateCurrent: String { localized("update.current") }
