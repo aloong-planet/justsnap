@@ -294,14 +294,14 @@
 "update.check" = "Check for Updates";
 "update.retry" = "Check Again";
 "update.download" = "Download";
-"update.view" = "View";
+"update.install" = "Update";
 "update.installNow" = "Restart and Update Now";
 "update.availableTitleFormat" = "Version %@ available";
 "update.downloadingTitleFormat" = "Downloading JustSnap %@…";
-"update.readyTitleFormat" = "JustSnap %@ is downloaded";
+"update.readyTitleFormat" = "Version %@ downloaded";
 "update.availableMenuDetail" = "A new version is ready to download.";
 "update.downloadingMenuDetail" = "This status updates automatically when the download finishes.";
-"update.readyMenuDetail" = "It will install when you quit without interrupting the current task.";
+"update.readyMenuDetail" = "Update now, or it installs when you quit.";
 "update.availableDetail" = "Review the new version, then choose when to download it.";
 "update.downloadingDetail" = "This status updates automatically when the download finishes.";
 "update.readyDetail" = "It will install when you quit without interrupting a capture or model task.";

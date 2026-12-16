@@ -504,6 +504,10 @@ final class JustSnapApplicationModel: ObservableObject {
             onNavigate: { [weak self] destination in self?.onNavigate?(destination) },
             onCheckUpdates: { [weak self] in Task { await self?.checkUpdates() } },
             onDownloadUpdate: { [weak self] in Task { await self?.downloadUpdate() } },
+            onInstallUpdate: { [weak self] in
+                self?.onCloseMenuPanel?()
+                Task { await self?.installUpdate() }
+            },
             onOpenUpdateInformation: { NSWorkspace.shared.open($0) },
             // The panel stays open and shows the new language (v1-core::REQ-017/AC-02).
             onTargetLanguageChange: { [weak self] in self?.changeTargetLanguage($0) }
@@ -748,6 +752,15 @@ final class JustSnapApplicationModel: ObservableObject {
     private func installUpdate() async {
         guard await prepareForTermination() else { return }
         _ = try? await updateCoordinator.requestImmediateInstall()
+        await refreshUpdatePresentation()
+        showFailedInstall()
+    }
+
+    /// General settings is where a failed update says why, and an installation can start from the panel, which
+    /// is closed by then.
+    private func showFailedInstall() {
+        guard case .failed(.install, _, _) = updateState else { return }
+        onNavigate?(.settings)
     }
 
     func prepareForTermination() async -> Bool {
@@ -810,6 +823,7 @@ final class JustSnapApplicationModel: ObservableObject {
     private func receiveUpdateEvent(_ event: UpdateLifecycleEvent) async {
         await updateCoordinator.handle(event)
         await refreshUpdatePresentation()
+        if case .failed = event { showFailedInstall() }
     }
 
     private func refreshUpdatePresentation() async {

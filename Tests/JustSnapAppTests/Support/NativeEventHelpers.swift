@@ -74,6 +74,13 @@ func openProviderFromOnboarding(_ window: NSWindow) async throws {
         pumpNativeEvents(window)
         return window.contentView?.bounds.width ?? 0 > 0
     }
+    try clickText("Provider Settings", in: window)
+    try await eventually { !window.isVisible }
+}
+
+/// Presses a button where its label renders, not at an old coordinate or through the routing callback.
+@MainActor
+func clickText(_ text: String, in window: NSWindow) throws {
     let content = try requireFixture(window.contentView)
     let bitmap = try requireFixture(content.bitmapImageRepForCachingDisplay(in: content.bounds))
     content.cacheDisplay(in: content.bounds, to: bitmap)
@@ -81,15 +88,11 @@ func openProviderFromOnboarding(_ window: NSWindow) async throws {
     request.recognitionLanguages = ["en-US"]
     request.recognitionLevel = .accurate
     try VNImageRequestHandler(cgImage: requireFixture(bitmap.cgImage), options: [:]).perform([request])
-    // Locate the visible button, not an old coordinate or the routing callback.
-    let label = try requireFixture(request.results?.first {
-        $0.topCandidates(1).first?.string == "Provider Settings"
-    })
+    let label = try requireFixture(request.results?.first { $0.topCandidates(1).first?.string == text })
     let rectangle = label.boundingBox
     let local = NSPoint(x: rectangle.midX * content.bounds.width,
                         y: (content.isFlipped ? 1 - rectangle.midY : rectangle.midY) * content.bounds.height)
     try click(window, at: content.convert(local, to: nil))
-    try await eventually { !window.isVisible }
 }
 
 @MainActor

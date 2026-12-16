@@ -291,7 +291,7 @@ enum JustSnapStrings {
     static var updateCheck: String { localized("update.check") }
     static var updateRetry: String { localized("update.retry") }
     static var updateDownload: String { localized("update.download") }
-    static var updateView: String { localized("update.view") }
+    static var updateInstall: String { localized("update.install") }
     static var updateInstallNow: String { localized("update.installNow") }
     static var updateAvailableTitleFormat: String { localized("update.availableTitleFormat") }
     static var updateDownloadingTitleFormat: String { localized("update.downloadingTitleFormat") }
