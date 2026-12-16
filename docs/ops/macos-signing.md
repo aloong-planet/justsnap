@@ -69,7 +69,7 @@ Publishing starts `mirror-release.yml`, which copies the DMG to R2, reads it bac
 
 ## CI
 
-- `ci.yml` runs the repository checks on every pull request and push to `main`. The full test suite and the development package runs on pushes to `main` and on a pull request that changes more than documents, as `.github/ci/routing.json` decides. `CI gate` is the job that reports the result.
+- `ci.yml` is disabled on GitHub, so no checks run there on a pull request or a push to `main`. `gh workflow enable ci.yml` turns it back on; it then runs the repository checks on each of them, and the full test suite and the development package as `.github/ci/routing.json` decides.
 - The release gate is `bash Scripts/test-local-regression.sh --desktop`, run on the maintainer's Mac before a release (it includes the mirror's tests). It does not depend on GitHub.
 - `formal-release-verification.yml` runs only when started manually. It checks the live Provider contracts, installs the credentials into a temporary keychain, runs the release build and uploads the result as the `JustSnap-<version>-verified` artifact. It needs the signing, notarization and Sparkle secrets below, which the repository does not have yet, so it cannot run today.
 
