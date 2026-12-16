@@ -76,6 +76,8 @@ public struct GeneralSettingsSnapshot: Equatable, Sendable {
     public let pasteShortcutFailure: ShortcutSettingsFailure?
     /// Whether a double-click inside the selection copies it (v1-core::REQ-008/AC-05).
     public let copiesCaptureOnDoubleClick: Bool
+    /// The version of the running app; nil outside an app bundle, where there is none to show.
+    public let appVersion: String?
 
     public init(
         language: ApplicationLanguagePreference = .system,
@@ -89,7 +91,10 @@ public struct GeneralSettingsSnapshot: Equatable, Sendable {
         shortcutFailure: ShortcutSettingsFailure? = nil,
         pasteShortcut: GlobalShortcut? = .defaultPaste,
         pasteShortcutFailure: ShortcutSettingsFailure? = nil,
-        copiesCaptureOnDoubleClick: Bool = true
+        copiesCaptureOnDoubleClick: Bool = true,
+        appVersion: String? = Bundle.main.object(
+            forInfoDictionaryKey: "CFBundleShortVersionString"
+        ) as? String
     ) {
         self.language = language
         self.languageRestartRequired = languageRestartRequired
@@ -103,6 +108,7 @@ public struct GeneralSettingsSnapshot: Equatable, Sendable {
         self.pasteShortcut = pasteShortcut
         self.pasteShortcutFailure = pasteShortcutFailure
         self.copiesCaptureOnDoubleClick = copiesCaptureOnDoubleClick
+        self.appVersion = appVersion
     }
 }
 
@@ -613,6 +619,17 @@ public struct ManagementCenterView: View {
                     }
                 }
                 Section(JustSnapStrings.updateSection) {
+                    if let appVersion = settings.appVersion {
+                        // Its own row: the status below changes its text with the state of the update.
+                        LabeledContent {
+                            Text(appVersion)
+                                .foregroundStyle(JustSnapTheme.secondaryText)
+                                .textSelection(.enabled)
+                        } label: {
+                            Text(JustSnapStrings.updateInstalledVersion).fontWeight(.semibold)
+                        }
+                        .padding(.vertical, 4)
+                    }
                     settingsRow(
                         title: JustSnapStrings.updateAutomaticChecks,
                         detail: JustSnapStrings.updateAutomaticChecksHint
