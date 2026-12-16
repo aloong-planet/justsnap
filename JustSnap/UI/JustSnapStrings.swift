@@ -278,6 +278,8 @@ enum JustSnapStrings {
         }
     }
     static var shortcutInvalid: String { localized("settings.shortcut.invalid") }
+    static var doubleClickCopyTitle: String { localized("settings.doubleClickCopy.title") }
+    static var doubleClickCopyHint: String { localized("settings.doubleClickCopy.hint") }
     static var loginItemTitle: String { localized("settings.loginItem.title") }
     static var loginItemHint: String { localized("settings.loginItem.hint") }
     static var loginItemApproval: String { localized("settings.loginItem.approval") }

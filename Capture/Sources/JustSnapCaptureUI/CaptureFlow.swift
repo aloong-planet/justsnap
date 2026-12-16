@@ -54,6 +54,11 @@ public final class CaptureFlow {
         /// What Undo and Redo could do changed: an annotation was drawn, undone or redone, or a new selection
         /// started the annotations over.
         public var onAnnotationHistoryChange: @MainActor (CaptureAnnotationHistory) -> Void
+        /// Asked when the confirmed selection is double-clicked: whether `onDoubleClick` is to run now. If not,
+        /// the two clicks act as two clicks.
+        public var acceptsDoubleClick: @MainActor () -> Bool
+        /// The confirmed selection was double-clicked. The clicks changed neither it nor its annotations.
+        public var onDoubleClick: @MainActor () -> Void
 
         public init(
             onSelection: @escaping @MainActor (ConfirmedSelection) -> Void,
@@ -61,7 +66,9 @@ public final class CaptureFlow {
             onEscape: @escaping @MainActor () -> Void,
             onDisplaysLost: @escaping @MainActor () async -> Void,
             onSelectionFailed: @escaping @MainActor () async -> Void,
-            onAnnotationHistoryChange: @escaping @MainActor (CaptureAnnotationHistory) -> Void = { _ in }
+            onAnnotationHistoryChange: @escaping @MainActor (CaptureAnnotationHistory) -> Void = { _ in },
+            acceptsDoubleClick: @escaping @MainActor () -> Bool = { false },
+            onDoubleClick: @escaping @MainActor () -> Void = {}
         ) {
             self.onSelection = onSelection
             self.onSelectionChanging = onSelectionChanging
@@ -69,6 +76,8 @@ public final class CaptureFlow {
             self.onDisplaysLost = onDisplaysLost
             self.onSelectionFailed = onSelectionFailed
             self.onAnnotationHistoryChange = onAnnotationHistoryChange
+            self.acceptsDoubleClick = acceptsDoubleClick
+            self.onDoubleClick = onDoubleClick
         }
     }
 
@@ -128,7 +137,9 @@ public final class CaptureFlow {
             onSelection: { [weak self] selection in self?.enqueueCrop(of: selection, attempt: attempt, handlers: handlers) },
             onCancel: handlers.onEscape,
             onSelectionChanging: handlers.onSelectionChanging,
-            onAnnotationHistoryChange: handlers.onAnnotationHistoryChange
+            onAnnotationHistoryChange: handlers.onAnnotationHistoryChange,
+            acceptsDoubleClick: handlers.acceptsDoubleClick,
+            onDoubleClick: handlers.onDoubleClick
         ) {
             onPresented()
             attachSnapRegions(for: attempt)

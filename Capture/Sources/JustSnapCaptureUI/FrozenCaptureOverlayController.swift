@@ -97,7 +97,9 @@ public final class FrozenCaptureOverlayController {
         onSelection: @escaping @MainActor (Selection) -> Void,
         onCancel: @escaping @MainActor () -> Void,
         onSelectionChanging: @escaping @MainActor (CGRect?, NSScreen) -> Void = { _, _ in },
-        onAnnotationHistoryChange: @escaping @MainActor (CaptureAnnotationHistory) -> Void = { _ in }
+        onAnnotationHistoryChange: @escaping @MainActor (CaptureAnnotationHistory) -> Void = { _ in },
+        acceptsDoubleClick: @escaping @MainActor () -> Bool = { false },
+        onDoubleClick: @escaping @MainActor () -> Void = {}
     ) -> Bool {
         stopPointerEvents()
         retire(pendingPanels)
@@ -150,7 +152,9 @@ public final class FrozenCaptureOverlayController {
                     if let screen = discarded.first?.overlayScreen {
                         onSelectionChanging(nil, screen)
                     }
-                }
+                },
+                acceptsDoubleClick: acceptsDoubleClick,
+                onDoubleClick: onDoubleClick
             )
             return panel
         }.sorted { $0.displayID < $1.displayID }
@@ -455,9 +459,6 @@ private final class CaptureOverlayPanel: NSPanel {
 /// Renders with layers: the frozen frame is a layer's contents, so dragging only
 /// rebuilds two small paths instead of redrawing a full-resolution frame.
 private final class CaptureOverlayView: NSView {
-    /// A press that moves this far or less is a click on the snap region (v1-core::REQ-006/AC-07).
-    private static let dragThreshold: CGFloat = 3
-
     private enum SnapRegions {
         case awaiting
         case ready((CGPoint) -> CGRect)
@@ -470,6 +471,9 @@ private final class CaptureOverlayView: NSView {
     private let onSelectionChanging: @MainActor (CGRect) -> Void
     /// A press that starts a new selection rather than adjusting the confirmed one.
     private let onSelectionStarting: @MainActor () -> Void
+    /// Whether a double-click inside the selection means something to the host now; if not, its clicks are two clicks.
+    private let acceptsDoubleClick: @MainActor () -> Bool
+    private let onDoubleClick: @MainActor () -> Void
     private let annotations: CaptureAnnotationSession
     private let frameLayer = CALayer()
     private let annotationLayer = CaptureAnnotationLayer()
@@ -500,19 +504,29 @@ private final class CaptureOverlayView: NSView {
     private var draft: CaptureAnnotation?
     /// The text input open on this overlay, from the press of the Text tool until the text is added or dropped.
     private var textInput: CaptureTextInput?
+    /// The press under way, while it can still be a click inside the settled selection.
+    private var clickPress: CaptureOverlayClick?
+    /// The click before the press under way, when the two are near enough in time and place for a double-click.
+    private var firstClick: CaptureOverlayClick?
+    /// The latest press that was released as a click.
+    private var latestClick: CaptureOverlayClick?
 
     init(
         annotations: CaptureAnnotationSession,
         onSelection: @escaping @MainActor (CapturePoint, CapturePoint, CGRect) -> Void,
         onCancel: @escaping @MainActor () -> Void,
         onSelectionChanging: @escaping @MainActor (CGRect) -> Void,
-        onSelectionStarting: @escaping @MainActor () -> Void
+        onSelectionStarting: @escaping @MainActor () -> Void,
+        acceptsDoubleClick: @escaping @MainActor () -> Bool,
+        onDoubleClick: @escaping @MainActor () -> Void
     ) {
         self.annotations = annotations
         self.onSelection = onSelection
         self.onCancel = onCancel
         self.onSelectionChanging = onSelectionChanging
         self.onSelectionStarting = onSelectionStarting
+        self.acceptsDoubleClick = acceptsDoubleClick
+        self.onDoubleClick = onDoubleClick
         super.init(frame: .zero)
         wantsLayer = true
         frameLayer.contentsGravity = .resize
@@ -630,6 +644,12 @@ private final class CaptureOverlayView: NSView {
         annotations.commitOpenText?()
         window?.makeKey()
         let point = convert(event.locationInWindow, from: nil)
+        firstClick = event.clickCount > 1 ? latestClick : nil
+        latestClick = nil
+        clickPress = settledSelection.flatMap { selection in
+            selection.contains(point)
+                ? CaptureOverlayClick(point: point, selection: selection, annotations: annotations.scene) : nil
+        }
         // With a tool selected a press draws inside the selection and does nothing elsewhere, so it never
         // moves or resizes the selection or starts another one (capture-annotation::REQ-002/AC-01).
         if let tool = annotations.settings.tool {
@@ -666,6 +686,10 @@ private final class CaptureOverlayView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if let press = clickPress,
+           !CaptureOverlayClick.isClick(from: press.point, to: convert(event.locationInWindow, from: nil)) {
+            clickPress = nil
+        }
         if draft != nil {
             draft?.extend(to: convert(event.locationInWindow, from: nil))
             updateLayers()
@@ -681,7 +705,7 @@ private final class CaptureOverlayView: NSView {
         guard let press else { return }
         let point = convert(event.locationInWindow, from: nil)
         if dragStart == nil {
-            guard hypot(point.x - press.x, point.y - press.y) > Self.dragThreshold else { return }
+            guard !CaptureOverlayClick.isClick(from: press, to: point) else { return }
             dragStart = press
         }
         dragCurrent = point
@@ -689,6 +713,16 @@ private final class CaptureOverlayView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if let click = clickPress {
+            clickPress = nil
+            if CaptureOverlayClick.isClick(from: click.point, to: convert(event.locationInWindow, from: nil)) {
+                if let firstClick, acceptsDoubleClick() {
+                    completeDoubleClick(startedBy: firstClick)
+                    return
+                }
+                latestClick = click
+            }
+        }
         if var finished = draft {
             finished.extend(to: convert(event.locationInWindow, from: nil))
             draft = nil
@@ -715,7 +749,7 @@ private final class CaptureOverlayView: NSView {
         self.press = nil
         let end = convert(event.locationInWindow, from: nil)
         // A release far from the press is a drag even when no drag event arrived in between.
-        if dragStart == nil, hypot(end.x - press.x, end.y - press.y) > Self.dragThreshold {
+        if dragStart == nil, !CaptureOverlayClick.isClick(from: press, to: end) {
             dragStart = press
         }
         if dragStart != nil {
@@ -734,6 +768,23 @@ private final class CaptureOverlayView: NSView {
             // Without snap regions a click is an empty selection, as before snapping existed.
             complete(CGRect(origin: press, size: .zero))
         }
+    }
+
+    /// Takes back what the two clicks did on their own, such as a number placed or a selection moved by a point, and
+    /// tells the host (v1-core::REQ-008/AC-03, capture-annotation::REQ-002/AC-08).
+    private func completeDoubleClick(startedBy click: CaptureOverlayClick) {
+        firstClick = nil
+        draft = nil
+        adjustment = nil
+        closeTextInput()
+        annotations.restore(click.annotations)
+        if snapped != click.selection {
+            onSelectionChanging(click.selection)
+            complete(click.selection)
+        } else {
+            updateLayers()
+        }
+        onDoubleClick()
     }
 
     override func keyDown(with event: NSEvent) {
@@ -782,6 +833,15 @@ private final class CaptureOverlayView: NSView {
         let input = CaptureTextInput(anchor: point, style: annotations.settings.style)
         input.onCommit = { [weak self] in self?.commitTextInput() }
         input.onCancel = { [weak self] in self?.closeTextInput() }
+        input.takesDoubleClick = { [weak self] event in
+            guard let self, selectionEnabled, let selection = settledSelection else { return false }
+            return selection.contains(convert(event.locationInWindow, from: nil)) && acceptsDoubleClick()
+        }
+        input.onDoubleClick = { [weak self] in
+            // The first click changed nothing but to open this input.
+            self?.closeTextInput()
+            self?.onDoubleClick()
+        }
         textInput = input
         addSubview(input)
         annotations.commitOpenText = { [weak self] in self?.commitTextInput() }

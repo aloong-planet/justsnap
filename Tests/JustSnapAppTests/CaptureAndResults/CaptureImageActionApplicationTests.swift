@@ -77,6 +77,33 @@ extension ProviderApplicationTests {
         }
     }
 
+    // v1-core::REQ-008/AC-04, v1-core::REQ-008/AC-05
+    @Test("copying on a double-click is on until it is turned off, which holds at once and after a restart")
+    func doubleClickCopyFollowsItsSetting() async throws {
+        try await withSnapFixture { fixture, _, model in
+            #expect(model.settings.copiesCaptureOnDoubleClick, "nothing is stored yet")
+            let toolbar = try await selectWindow(fixture)
+            let overlay = try requireFixture(try mainScreenOverlay())
+
+            model.managementCallbacks().onDoubleClickCopyChange(false)
+            #expect(!model.settings.copiesCaptureOnDoubleClick)
+            try doubleClick(overlay, at: NSPoint(x: 300, y: 250))
+            await settleToolbarAction(toolbar)
+            #expect(fixture.clipboard.written.isEmpty)
+            #expect(try mainScreenOverlay() != nil)
+            let stored = try #require(UserDefaults(suiteName: fixture.suite))
+            #expect(stored.object(forKey: "copiesCaptureOnDoubleClick") as? Bool == false)
+
+            model.managementCallbacks().onDoubleClickCopyChange(true)
+            try doubleClick(overlay, at: NSPoint(x: 300, y: 250))
+            try await eventually { try fixture.clipboard.written.count == 1 && mainScreenOverlay() == nil }
+        }
+        try await withFixture { fixture in
+            try #require(UserDefaults(suiteName: fixture.suite)).set(false, forKey: "copiesCaptureOnDoubleClick")
+            try await fixture.withModel { model in #expect(!model.settings.copiesCaptureOnDoubleClick) }
+        }
+    }
+
     @Test("a double click on Save opens one panel, and cancelling it keeps the selection adjustable")
     func cancelledSaveKeepsTheSelectionAndOneActionRuns() async throws {
         try await withSnapFixture { fixture, screen, _ in
