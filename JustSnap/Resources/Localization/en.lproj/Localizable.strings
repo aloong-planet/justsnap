@@ -281,6 +281,8 @@
 "settings.shortcut.notSet" = "Not set";
 "settings.pasteShortcut.unset" = "The paste shortcut conflicts with another shortcut and is not set. Record a new one.";
 "settings.shortcut.invalid" = "Use Command, Option, or Control with a supported key.";
+"settings.doubleClickCopy.title" = "Double-Click to Copy";
+"settings.doubleClickCopy.hint" = "Double-click inside the selection to copy the screenshot, as the Copy button does.";
 "settings.loginItem.title" = "Launch at Login";
 "settings.loginItem.hint" = "Start JustSnap in the menu bar after you log in to this Mac.";
 "settings.loginItem.approval" = "Allow JustSnap in Login Items in System Settings.";

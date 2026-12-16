@@ -281,6 +281,8 @@
 "settings.shortcut.notSet" = "未设置";
 "settings.pasteShortcut.unset" = "粘贴快捷键与其他快捷键冲突，目前未设置。请录制新的快捷键。";
 "settings.shortcut.invalid" = "请使用 Command、Option 或 Control 搭配支持的按键。";
+"settings.doubleClickCopy.title" = "双击复制截图";
+"settings.doubleClickCopy.hint" = "在选区内双击即可复制截图，与点击复制按钮相同。";
 "settings.loginItem.title" = "登录时启动";
 "settings.loginItem.hint" = "登录这台 Mac 后在菜单栏中启动随译。";
 "settings.loginItem.approval" = "需要在系统设置的“登录项”中允许 JustSnap。";

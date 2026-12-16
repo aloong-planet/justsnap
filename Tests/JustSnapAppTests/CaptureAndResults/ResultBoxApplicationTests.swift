@@ -384,6 +384,27 @@ extension ProviderApplicationTests {
         }
     }
 
+    // v1-core::REQ-008/AC-03, v1-core::REQ-008/AC-04
+    @Test("a double-click inside the selection copies nothing while a request runs, and copies once it has ended")
+    func doubleClickWaitsForARunningRequest() async throws {
+        try await withResultFixture { fixture, model in
+            let (overlay, toolbar) = try await completeSelection(fixture)
+            try await clickExtract(toolbar)
+            try await eventually { await fixture.http.imageRequests.count == 1 }
+            try await eventually { resultBox() != nil }
+
+            try doubleClick(overlay, at: NSPoint(x: 200, y: 250))
+            await settleToolbarAction(toolbar)
+            #expect(fixture.clipboard.written.isEmpty)
+            #expect(try mainScreenOverlay() != nil)
+
+            try await fixture.http.finishImage(source: "Done")
+            try await waitForResultIdle(model)
+            try doubleClick(overlay, at: NSPoint(x: 200, y: 250))
+            try await eventually { try fixture.clipboard.written.count == 1 && mainScreenOverlay() == nil }
+        }
+    }
+
     @Test
     func toolbarMovesBesideTheBoxWhenTheBoxWouldCoverIt() async throws {
         try await withResultFixture { fixture, _ in

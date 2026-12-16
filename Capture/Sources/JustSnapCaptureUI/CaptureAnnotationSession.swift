@@ -56,6 +56,13 @@ final class CaptureAnnotationSession {
         changed()
     }
 
+    /// Goes back to the annotations, and the history, of an earlier moment.
+    func restore(_ earlier: CaptureAnnotationScene) {
+        guard scene != earlier else { return }
+        scene = earlier
+        changed()
+    }
+
     /// Drops the annotations and their history, as a new selection does.
     func discardAnnotations() {
         guard scene != CaptureAnnotationScene() else { return }

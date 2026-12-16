@@ -58,12 +58,12 @@ func primaryOverlay() throws -> NSWindow {
 }
 
 @MainActor
-func send(_ type: NSEvent.EventType, at point: NSPoint, to window: NSWindow) throws {
+func send(_ type: NSEvent.EventType, at point: NSPoint, to window: NSWindow, clickCount: Int = 1) throws {
     window.sendEvent(try #require(NSEvent.mouseEvent(
         with: type, location: point, modifierFlags: [],
         timestamp: ProcessInfo.processInfo.systemUptime,
         windowNumber: window.windowNumber, context: nil,
-        eventNumber: 1, clickCount: 1, pressure: 1
+        eventNumber: 1, clickCount: clickCount, pressure: 1
     )))
 }
 
@@ -130,6 +130,9 @@ final class SelectionLog {
     var history: [CaptureAnnotationHistory] = []
     /// How many times the overlay asked for the capture to end (`Esc`).
     var cancels = 0
+    /// What the overlay is told when it asks whether a double-click means something now.
+    var acceptsDoubleClick = true
+    var doubleClicks = 0
 }
 
 /// A committed overlay on the primary display with the two-window snap regions attached.
@@ -144,7 +147,9 @@ func committedSnapOverlay(
         onSelection: { log.frames.append($0.screenFrame) },
         onCancel: { log.cancels += 1 },
         onSelectionChanging: { frame, _ in log.changes.append(frame) },
-        onAnnotationHistoryChange: { log.history.append($0) }
+        onAnnotationHistoryChange: { log.history.append($0) },
+        acceptsDoubleClick: { log.acceptsDoubleClick },
+        onDoubleClick: { log.doubleClicks += 1 }
     )
     #expect(presented)
     let committed = controller.commit(displays: [

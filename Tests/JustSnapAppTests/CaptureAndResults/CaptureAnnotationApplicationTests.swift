@@ -65,6 +65,23 @@ extension ProviderApplicationTests {
         }
     }
 
+    // v1-core::REQ-008/AC-03: the Rectangle tool is still selected, as it is after drawing.
+    @Test("a double-click inside the selection copies it with the rectangle drawn in and ends the capture")
+    func doubleClickCopiesTheAnnotatedSelection() async throws {
+        try await withAnnotationFixture { fixture, _, _ in
+            let (overlay, toolbar) = try await completeSelection(fixture)
+            try await Self.drawBlueRectangle(overlay: overlay, toolbar: toolbar)
+
+            try doubleClick(overlay, at: NSPoint(x: 200, y: 250))
+            try await eventually { try mainScreenOverlay() == nil && captureToolbar() == nil }
+
+            #expect(fixture.clipboard.written.count == 1)
+            let png = try PNGPixels(png: try #require(fixture.clipboard.written.last))
+            #expect(png.width == 400 && png.height == 200)
+            #expect(png.pixel(x: 100, y: 100) == Self.blue, "the left edge")
+        }
+    }
+
     // capture-annotation::REQ-004/AC-01, v1-core::REQ-009/AC-02
     @Test("Save writes the selection to the chosen file with the rectangle drawn in")
     func saveIncludesAnnotations() async throws {

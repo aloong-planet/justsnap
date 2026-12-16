@@ -123,6 +123,21 @@ func click(_ window: NSWindow, at point: NSPoint) throws {
     }
 }
 
+/// Two clicks at one point within the double-click time, as the window server counts them.
+@MainActor
+func doubleClick(_ window: NSWindow, at point: NSPoint) throws {
+    for count in 1...2 {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            window.sendEvent(try requireFixture(NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil,
+                eventNumber: 1, clickCount: count, pressure: 1
+            )))
+        }
+    }
+}
+
 @MainActor
 func drag(_ window: NSWindow, from start: NSPoint, to end: NSPoint, trace: NativeWaitTrace? = nil) throws {
     for (type, point) in [(NSEvent.EventType.leftMouseDown, start), (.leftMouseDragged, end), (.leftMouseUp, end)] {

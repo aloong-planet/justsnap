@@ -87,6 +87,7 @@ final class JustSnapApplicationModel: ObservableObject {
     private let captureFlow: CaptureFlow
     /// Set while a toolbar action handles a click, so a second click (a double click) is ignored.
     private var captureActionInProgress = false
+    private static let doubleClickCopyKey = "copiesCaptureOnDoubleClick"
     private let captureToolbarController = CaptureToolbarPanelController()
     private var captureRequest: CaptureRequest?
     private var activeCaptureGeneration: UUID?
@@ -305,7 +306,10 @@ final class JustSnapApplicationModel: ObservableObject {
             captureShortcut: captureShortcut,
             shortcutFailure: shortcutFailure,
             pasteShortcut: pasteShortcut,
-            pasteShortcutFailure: pasteShortcutFailure
+            pasteShortcutFailure: pasteShortcutFailure,
+            copiesCaptureOnDoubleClick: defaults.object(
+                forKey: Self.doubleClickCopyKey
+            ) as? Bool ?? true
         )
         try await updateCoordinator.start(
             automaticallyChecks: settings.automaticallyChecksForUpdates
@@ -425,6 +429,9 @@ final class JustSnapApplicationModel: ObservableObject {
             },
             onPasteShortcutChange: { [weak self] shortcut in
                 self?.changePasteShortcut(shortcut)
+            },
+            onDoubleClickCopyChange: { [weak self] enabled in
+                self?.changeDoubleClickCopy(enabled)
             },
             onOpenLoginItemSettings: { [weak self] in
                 Task { await self?.loginCoordinator.openSystemSettings() }
@@ -664,7 +671,8 @@ final class JustSnapApplicationModel: ObservableObject {
             captureShortcut: captureShortcut,
             shortcutFailure: shortcutFailure,
             pasteShortcut: pasteShortcut,
-            pasteShortcutFailure: pasteShortcutFailure
+            pasteShortcutFailure: pasteShortcutFailure,
+            copiesCaptureOnDoubleClick: settings.copiesCaptureOnDoubleClick
         )
         publish()
     }
@@ -682,7 +690,8 @@ final class JustSnapApplicationModel: ObservableObject {
             captureShortcut: captureShortcut,
             shortcutFailure: shortcutFailure,
             pasteShortcut: pasteShortcut,
-            pasteShortcutFailure: pasteShortcutFailure
+            pasteShortcutFailure: pasteShortcutFailure,
+            copiesCaptureOnDoubleClick: settings.copiesCaptureOnDoubleClick
         )
         publish()
     }
@@ -701,7 +710,27 @@ final class JustSnapApplicationModel: ObservableObject {
             captureShortcut: captureShortcut,
             shortcutFailure: shortcutFailure,
             pasteShortcut: pasteShortcut,
-            pasteShortcutFailure: pasteShortcutFailure
+            pasteShortcutFailure: pasteShortcutFailure,
+            copiesCaptureOnDoubleClick: settings.copiesCaptureOnDoubleClick
+        )
+        publish()
+    }
+
+    private func changeDoubleClickCopy(_ enabled: Bool) {
+        defaults.set(enabled, forKey: Self.doubleClickCopyKey)
+        settings = GeneralSettingsSnapshot(
+            language: settings.language,
+            languageRestartRequired: settings.languageRestartRequired,
+            loginItemEnabled: settings.loginItemEnabled,
+            loginItemState: settings.loginItemState,
+            automaticallyChecksForUpdates: settings.automaticallyChecksForUpdates,
+            updateState: updateState,
+            retentionShorteningRecordCount: settings.retentionShorteningRecordCount,
+            captureShortcut: captureShortcut,
+            shortcutFailure: shortcutFailure,
+            pasteShortcut: pasteShortcut,
+            pasteShortcutFailure: pasteShortcutFailure,
+            copiesCaptureOnDoubleClick: enabled
         )
         publish()
     }
@@ -796,7 +825,8 @@ final class JustSnapApplicationModel: ObservableObject {
             captureShortcut: captureShortcut,
             shortcutFailure: shortcutFailure,
             pasteShortcut: pasteShortcut,
-            pasteShortcutFailure: pasteShortcutFailure
+            pasteShortcutFailure: pasteShortcutFailure,
+            copiesCaptureOnDoubleClick: settings.copiesCaptureOnDoubleClick
         )
         publish()
     }
@@ -1042,7 +1072,8 @@ final class JustSnapApplicationModel: ObservableObject {
             captureShortcut: captureShortcut,
             shortcutFailure: shortcutFailure,
             pasteShortcut: pasteShortcut,
-            pasteShortcutFailure: pasteShortcutFailure
+            pasteShortcutFailure: pasteShortcutFailure,
+            copiesCaptureOnDoubleClick: settings.copiesCaptureOnDoubleClick
         )
     }
 
@@ -1094,7 +1125,8 @@ final class JustSnapApplicationModel: ObservableObject {
             captureShortcut: captureShortcut,
             shortcutFailure: shortcutFailure,
             pasteShortcut: pasteShortcut,
-            pasteShortcutFailure: pasteShortcutFailure
+            pasteShortcutFailure: pasteShortcutFailure,
+            copiesCaptureOnDoubleClick: settings.copiesCaptureOnDoubleClick
         )
     }
 
@@ -1284,7 +1316,14 @@ final class JustSnapApplicationModel: ObservableObject {
             onAnnotationHistoryChange: { [weak self] history in
                 guard let self, activeCaptureGeneration == generation else { return }
                 captureAnnotationState.history = history
-            }
+            },
+            acceptsDoubleClick: { [weak self] in
+                // Only while the Copy button would copy (v1-core::REQ-008/AC-04).
+                guard let self, activeCaptureGeneration == generation else { return false }
+                return settings.copiesCaptureOnDoubleClick
+                    && !captureToolbarState.isRequestRunning && !captureActionInProgress
+            },
+            onDoubleClick: { [weak self] in self?.copySelection(generation: generation) }
         )
         let result = await captureFlow.start(
             handlers: handlers,
@@ -1433,17 +1472,7 @@ final class JustSnapApplicationModel: ObservableObject {
                 targetLanguages: targetLanguageOptions,
                 onStart: startOperation,
                 onTargetLanguageChange: changeLanguage,
-                onCopy: { [weak self] in
-                    self?.runCaptureAction(
-                        generation: generation,
-                        image: .annotated(
-                            failureTitle: JustSnapLocalization.localizedString(forKey: "capture.copyFailed.title"),
-                            failureBody: JustSnapLocalization.localizedString(forKey: "capture.copyFailed.body")
-                        )
-                    ) { png in
-                        await self?.copyCapturedImage(png, generation: generation)
-                    }
-                },
+                onCopy: { [weak self] in self?.copySelection(generation: generation) },
                 onSave: { [weak self] in
                     self?.runCaptureAction(
                         generation: generation,
@@ -1499,6 +1528,19 @@ final class JustSnapApplicationModel: ObservableObject {
                 await action(png)
             }
             captureActionInProgress = false
+        }
+    }
+
+    /// The Copy button, and a double-click inside the selection (v1-core::REQ-008/AC-03).
+    private func copySelection(generation: UUID) {
+        runCaptureAction(
+            generation: generation,
+            image: .annotated(
+                failureTitle: JustSnapLocalization.localizedString(forKey: "capture.copyFailed.title"),
+                failureBody: JustSnapLocalization.localizedString(forKey: "capture.copyFailed.body")
+            )
+        ) { [weak self] png in
+            await self?.copyCapturedImage(png, generation: generation)
         }
     }
 

@@ -74,6 +74,8 @@ public struct GeneralSettingsSnapshot: Equatable, Sendable {
     /// Nil when no paste shortcut could be registered at startup (clipboard-paste::REQ-001/AC-04).
     public let pasteShortcut: GlobalShortcut?
     public let pasteShortcutFailure: ShortcutSettingsFailure?
+    /// Whether a double-click inside the selection copies it (v1-core::REQ-008/AC-05).
+    public let copiesCaptureOnDoubleClick: Bool
 
     public init(
         language: ApplicationLanguagePreference = .system,
@@ -86,7 +88,8 @@ public struct GeneralSettingsSnapshot: Equatable, Sendable {
         captureShortcut: GlobalShortcut = .defaultCapture,
         shortcutFailure: ShortcutSettingsFailure? = nil,
         pasteShortcut: GlobalShortcut? = .defaultPaste,
-        pasteShortcutFailure: ShortcutSettingsFailure? = nil
+        pasteShortcutFailure: ShortcutSettingsFailure? = nil,
+        copiesCaptureOnDoubleClick: Bool = true
     ) {
         self.language = language
         self.languageRestartRequired = languageRestartRequired
@@ -99,6 +102,7 @@ public struct GeneralSettingsSnapshot: Equatable, Sendable {
         self.shortcutFailure = shortcutFailure
         self.pasteShortcut = pasteShortcut
         self.pasteShortcutFailure = pasteShortcutFailure
+        self.copiesCaptureOnDoubleClick = copiesCaptureOnDoubleClick
     }
 }
 
@@ -128,6 +132,7 @@ public struct ManagementCenterCallbacks {
     public let onLoginItemChange: (Bool) -> Void
     public let onShortcutChange: (GlobalShortcut) -> Void
     public let onPasteShortcutChange: (GlobalShortcut) -> Void
+    public let onDoubleClickCopyChange: (Bool) -> Void
     public let onOpenLoginItemSettings: () -> Void
     public let onAutomaticUpdateChecksChange: (Bool) -> Void
     public let onCheckUpdates: () -> Void
@@ -153,6 +158,7 @@ public struct ManagementCenterCallbacks {
         onLoginItemChange: @escaping (Bool) -> Void = { _ in },
         onShortcutChange: @escaping (GlobalShortcut) -> Void = { _ in },
         onPasteShortcutChange: @escaping (GlobalShortcut) -> Void = { _ in },
+        onDoubleClickCopyChange: @escaping (Bool) -> Void = { _ in },
         onOpenLoginItemSettings: @escaping () -> Void = {},
         onAutomaticUpdateChecksChange: @escaping (Bool) -> Void = { _ in },
         onCheckUpdates: @escaping () -> Void = {},
@@ -177,6 +183,7 @@ public struct ManagementCenterCallbacks {
         self.onLoginItemChange = onLoginItemChange
         self.onShortcutChange = onShortcutChange
         self.onPasteShortcutChange = onPasteShortcutChange
+        self.onDoubleClickCopyChange = onDoubleClickCopyChange
         self.onOpenLoginItemSettings = onOpenLoginItemSettings
         self.onAutomaticUpdateChecksChange = onAutomaticUpdateChecksChange
         self.onCheckUpdates = onCheckUpdates
@@ -578,6 +585,12 @@ public struct ManagementCenterView: View {
                         Text(JustSnapStrings.shortcutFailure(pasteShortcutFailure))
                             .font(.caption)
                             .foregroundStyle(JustSnapTheme.destructive)
+                    }
+                    settingsRow(
+                        title: JustSnapStrings.doubleClickCopyTitle,
+                        detail: JustSnapStrings.doubleClickCopyHint
+                    ) {
+                        Toggle("", isOn: doubleClickCopyBinding).labelsHidden()
                     }
                     settingsRow(
                         title: JustSnapStrings.loginItemTitle,
@@ -1154,6 +1167,13 @@ public struct ManagementCenterView: View {
         Binding(
             get: { settings.language },
             set: { value in callbacks.onLanguageChange(value) }
+        )
+    }
+
+    private var doubleClickCopyBinding: Binding<Bool> {
+        Binding(
+            get: { settings.copiesCaptureOnDoubleClick },
+            set: { value in callbacks.onDoubleClickCopyChange(value) }
         )
     }
 

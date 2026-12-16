@@ -22,6 +22,12 @@ final class CaptureTextInput: NSTextView {
     var onCommit: () -> Void = {}
     /// `Esc` was pressed with no composition under way: drop the text.
     var onCancel: () -> Void = {}
+    /// Whether the second press of a double-click, while nothing is typed, is the overlay's and not the text's.
+    var takesDoubleClick: (NSEvent) -> Bool = { _ in false }
+    /// A double-click that `takesDoubleClick` took was completed.
+    var onDoubleClick: () -> Void = {}
+    /// Where the second press of a double-click that is the overlay's went down, in the window.
+    private var doubleClickPress: CGPoint?
 
     init(anchor: CGPoint, style: CaptureAnnotationStyle) {
         self.anchor = anchor
@@ -121,6 +127,34 @@ final class CaptureTextInput: NSTextView {
         setFrameSize(size)
         // The overlay's y axis points up, so the input hangs down from the anchor.
         setFrameOrigin(CGPoint(x: anchor.x - Self.padding, y: anchor.y + Self.padding - size.height))
+    }
+
+    /// The first click of a double-click with the Text tool opens this input under the pointer, so the second one lands
+    /// in it. An empty input has no word to select, so that click goes to the overlay
+    /// (capture-annotation::REQ-002/AC-08). `NSTextView` follows the pointer to its release inside `mouseDown`, so the
+    /// events after a press it was not given arrive here.
+    override func mouseDown(with event: NSEvent) {
+        guard isOverlayDoubleClick(event) else {
+            super.mouseDown(with: event)
+            return
+        }
+        doubleClickPress = event.locationInWindow
+    }
+
+    /// Whether a press is the second one of a double-click that is the overlay's. On typed text it is the text's.
+    func isOverlayDoubleClick(_ event: NSEvent) -> Bool {
+        event.clickCount > 1 && string.isEmpty && !hasMarkedText() && takesDoubleClick(event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let press = doubleClickPress else { return super.mouseDragged(with: event) }
+        if !CaptureOverlayClick.isClick(from: press, to: event.locationInWindow) { doubleClickPress = nil }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let press = doubleClickPress else { return super.mouseUp(with: event) }
+        doubleClickPress = nil
+        if CaptureOverlayClick.isClick(from: press, to: event.locationInWindow) { onDoubleClick() }
     }
 
     override func keyDown(with event: NSEvent) {
