@@ -35,7 +35,7 @@ Entries first written before the product was renamed to JustSnap keep its former
 | [0015](0015-show-results-inside-capture-overlay.md) | Show model results inside the capture overlay instead of a result window | Accepted (2026-12-11) |
 | [0016](0016-file-application-tests-by-module.md) | File the application tests by module | Accepted (2026-11-10) |
 | [0017](0017-allowlist-gemini-and-openai-models-with-built-in-thinking-settings.md) | Allowlist Gemini and OpenAI models with built-in thinking settings | Proposed |
-| [0018](0018-merge-prs-without-executable-changes-once-ci-passes.md) | Merge PRs without executable changes once CI passes | Accepted (2026-11-17) |
+| [0018](0018-merge-prs-without-executable-changes-once-ci-passes.md) | Merge PRs without approval once their checks pass | Accepted (2026-12-26) |
 | [0019](0019-show-paste-results-in-a-floating-result-box.md) | Show paste results in a floating result box | Proposed |
 | [0020](0020-serve-releases-from-the-download-host.md) | Serve formal releases and the Sparkle appcast from the download host | Accepted (2026-11-21) |
 | [0021](0021-keep-the-capture-module-independent.md) | Keep the capture module independent of the rest of the app | Accepted (2026-12-10) |
